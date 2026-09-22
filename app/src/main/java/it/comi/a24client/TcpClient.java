@@ -91,6 +91,15 @@ public class TcpClient {
         return socket != null && socket.isConnected() && !socket.isClosed();
     }
 
+    /**
+     * True when a write has failed since the stream was opened. PrintWriter swallows
+     * IOExceptions, so a send to a connection the server has closed looks like a success
+     * and the caller just waits forever for a reply that cannot come.
+     */
+    public boolean hasWriteError() {
+        return mBufferOut == null || mBufferOut.checkError();
+    }
+
     public static boolean canConnect(String hostname, int port, int timeoutMs) {
         Socket probe = new Socket();
         try {
@@ -127,6 +136,12 @@ public class TcpClient {
                     Log.d("socketDebug","NOT connected");
                 }
 
+                // Open the streams before announcing the connection. A listener that sends
+                // a command straight away would otherwise find mBufferOut still null, and
+                // sendMessage would drop it without a word.
+                mBufferOut = new PrintWriter(new BufferedWriter(new OutputStreamWriter(localSocket.getOutputStream())), true);
+                mBufferIn = new BufferedReader(new InputStreamReader(localSocket.getInputStream()));
+
                 mConnectionListener.connected("");
             } catch (UnknownHostException e) {
                 mConnectionListener.connectionFailed("");
@@ -137,9 +152,6 @@ public class TcpClient {
             }
 
             try {
-                mBufferOut = new PrintWriter(new BufferedWriter(new OutputStreamWriter(localSocket.getOutputStream())), true);
-                mBufferIn = new BufferedReader(new InputStreamReader(localSocket.getInputStream()));
-
                 while (mRun) {
                     mServerMessage = mBufferIn.readLine();
                     if (mServerMessage == null) {

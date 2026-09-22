@@ -35,6 +35,8 @@ public class MainActivity extends Activity {
     private Button sendButton;
     private EditText dataEditText;
     private Button finetuneButton;
+    private Button calibrationButton;
+    private Button animationButton;
     private EditText hostnameEditText;
 
     // Quick command buttons that need enable/disable
@@ -115,7 +117,11 @@ public class MainActivity extends Activity {
 
         commandButtons = new Button[]{btnSetntp, btnSethome, btnSetzero, btnGetpos, btnLedOn, btnLedOff, btnDebug, btnUptime};
 
-        // === ROW 5: FINETUNE button ===
+        // === ROW 5: FINETUNE and CALIBRAZIONE buttons ===
+        LinearLayout screensRow = new LinearLayout(this);
+        screensRow.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(screensRow);
+
         finetuneButton = new Button(this);
         finetuneButton.setText("FINETUNE \u25B6");
         finetuneButton.setEnabled(false);
@@ -126,7 +132,31 @@ public class MainActivity extends Activity {
                 startActivity(intent);
             }
         });
-        root.addView(finetuneButton);
+        screensRow.addView(finetuneButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        calibrationButton = new Button(this);
+        calibrationButton.setText("CALIBRAZIONE FOTO \u25B6");
+        calibrationButton.setEnabled(false);
+        calibrationButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent intent = new Intent(MainActivity.this, CalibrationActivity.class);
+                startActivity(intent);
+            }
+        });
+        screensRow.addView(calibrationButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        animationButton = new Button(this);
+        animationButton.setText("ANIMAZIONI \u25B6");
+        animationButton.setEnabled(false);
+        animationButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent intent = new Intent(MainActivity.this, AnimationActivity.class);
+                startActivity(intent);
+            }
+        });
+        screensRow.addView(animationButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         // === ROW 6: Free text + SEND ===
         LinearLayout sendRow = new LinearLayout(this);
@@ -246,6 +276,8 @@ public class MainActivity extends Activity {
                 connectButton.setText(connected ? "DISCONNECT" : "CONNECT");
                 sendButton.setEnabled(connected);
                 finetuneButton.setEnabled(connected);
+                calibrationButton.setEnabled(connected);
+                animationButton.setEnabled(connected);
                 for (Button btn : commandButtons) {
                     btn.setEnabled(connected);
                 }
