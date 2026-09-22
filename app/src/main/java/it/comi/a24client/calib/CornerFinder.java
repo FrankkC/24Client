@@ -38,6 +38,26 @@ public final class CornerFinder {
     private CornerFinder() {
     }
 
+    /**
+     * The grid from the panel alone, for a clock that is showing the time.
+     *
+     * The hand-derived grid cannot be used then: it locates a hub by correcting each blob's
+     * centroid for how the two hands lie, which needs one pose shared by every clock. Showing
+     * the time, each clock has its own pair of angles and that correction does not exist.
+     */
+    public static Result findFromPanel(GrayImage photo) {
+        Result res = new Result();
+        FaceFinder.Result panel = FaceFinder.find(photo);
+        if (!panel.ok()) {
+            res.note = panel.note;
+            return res;
+        }
+        res.corners = FaceFinder.hubCorners(panel.corners);
+        res.source = Source.PANEL;
+        res.note = "centri dal quadrante";
+        return res;
+    }
+
     public static Result find(GrayImage photo, double poseA, double poseB) {
         Result res = new Result();
         FaceFinder.Result panel = FaceFinder.find(photo);

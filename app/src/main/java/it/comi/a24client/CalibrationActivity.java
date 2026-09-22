@@ -66,7 +66,7 @@ public class CalibrationActivity extends Activity {
     private TextView statusView;
     private TextView logView;
     private LinearLayout listContainer;
-    private Button primaryButton, poseButton, photoButton, galleryButton, analyzeButton, applyButton, resumeButton;
+    private Button primaryButton, poseButton, liveButton, photoButton, galleryButton, analyzeButton, applyButton, resumeButton;
     private Uri cameraUri;
 
     /** The B angle currently on the face: the second pose moves it. */
@@ -83,6 +83,12 @@ public class CalibrationActivity extends Activity {
     private boolean awaitingSecondPhoto;
     /** The second pose is offered once per pose, so an unreadable clock cannot block the flow. */
     private boolean secondPoseTried;
+    /**
+     * Correcting the clock as it stands, showing the time, instead of freezing it in the
+     * calibration pose. Whatever hands happen to sit on top of each other cannot be told
+     * apart and are left alone; the rest are still worth correcting.
+     */
+    private boolean liveMode;
     /** After corrections land, the next photo is offered rather than forced: it can be skipped. */
     private boolean needsVerification;
     /** Set when a reading found nothing in several clocks, which means the grid is off. */
@@ -122,21 +128,28 @@ public class CalibrationActivity extends Activity {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         root.addView(row2);
         poseButton = stepButton("POSA", v -> doPose());
+        liveButton = stepButton("ORARIO", v -> useDisplayedTime());
         photoButton = stepButton("FOTO", v -> takePhoto());
         galleryButton = stepButton("GALLERIA", v -> pickPhoto());
-        analyzeButton = stepButton("ANALIZZA", v -> analyze());
-        resumeButton = stepButton("RIPRENDI", v -> resumeClock());
         row2.addView(poseButton, weight());
+        row2.addView(liveButton, weight());
         row2.addView(photoButton, weight());
         row2.addView(galleryButton, weight());
-        row2.addView(analyzeButton, weight());
-        row2.addView(resumeButton, weight());
+
+        LinearLayout row3 = new LinearLayout(this);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(row3);
+        analyzeButton = stepButton("ANALIZZA", v -> analyze());
+        resumeButton = stepButton("RIPRENDI", v -> resumeClock());
         applyButton = stepButton("APPLICA", v -> applyCorrections());
-        row2.addView(applyButton, weight());
+        row3.addView(analyzeButton, weight());
+        row3.addView(resumeButton, weight());
+        row3.addView(applyButton, weight());
 
         statusView = new TextView(this);
         statusView.setPadding(0, 8, 0, 4);
-        statusView.setText("Collega l'orologio, poi premi POSA.");
+        statusView.setText("Collega l'orologio, poi POSA per la calibrazione piena, "
+                + "oppure ORARIO per correggere l'ora che sta mostrando.");
         root.addView(statusView);
 
 
@@ -213,6 +226,7 @@ public class CalibrationActivity extends Activity {
                 return;
             }
             secondPoseTried = false;
+            liveMode = false;
             poseBNow = POSE_B;
             double[] applied = link.applyPose(POSE_A, POSE_B);
             if (applied == null) {
@@ -234,6 +248,40 @@ public class CalibrationActivity extends Activity {
                 appendLog(diff.size() + " lancette diverse dal previsto: uso i valori GETPOS. " + diff.get(0));
             }
             setStatus("Posa " + poseName + " confermata. Inquadra tutto il quadrante e scatta.");
+            runOnUiThread(this::takePhoto);
+        });
+    }
+
+    /**
+     * Start from the clock as it stands, showing the time, with no pose at all.
+     *
+     * The measurement never needed the pose for its own sake: it needs to know where the
+     * firmware believes each hand is, and GETPOS says that at any moment. What the pose buys
+     * is that no two hands of a clock are in the same place, so they can be told apart. Here
+     * many will be - that is how the digits are drawn - and those clocks are simply skipped.
+     *
+     * The one real hazard is the minute turning over between the reading and the photo, which
+     * would move the hands and make every correction wrong. So the positions are read again
+     * before the photo is used, and the photo is thrown away if anything has moved.
+     */
+    private void useDisplayedTime() {
+        runTask("ORARIO", () -> {
+            if (!session.ensure()) {
+                setStatus("Nessuna connessione con l'orologio.");
+                return;
+            }
+            double[] pos = link.requestPositions(6000);
+            if (pos == null) {
+                setStatus("Nessun GETPOS valido: riprova.");
+                return;
+            }
+            expectedPose = pos;
+            liveMode = true;
+            secondPoseTried = false;
+            poseBNow = POSE_B;
+            setStatus("Uso l'orario mostrato adesso, senza toccare l'orologio. "
+                    + "Le lancette sovrapposte si correggono insieme, quelle vicine ma non "
+                    + "sovrapposte restano fuori. Scatta subito: se cambia il minuto la foto non vale.");
             runOnUiThread(this::takePhoto);
         });
     }
@@ -288,7 +336,9 @@ public class CalibrationActivity extends Activity {
                 });
                 // The panel inside the wooden frame does not move, so it gives the grid
                 // whatever the hands are doing; the hands themselves are the fallback.
-                CornerFinder.Result auto = CornerFinder.find(PhotoLoader.toGray(bm), POSE_A, poseBNow);
+                CornerFinder.Result auto = liveMode
+                        ? CornerFinder.findFromPanel(PhotoLoader.toGray(bm))
+                        : CornerFinder.find(PhotoLoader.toGray(bm), POSE_A, poseBNow);
                 runOnUiThread(() -> {
                     if (auto.ok()) {
                         tapView.setTaps(auto.corners);
@@ -345,15 +395,25 @@ public class CalibrationActivity extends Activity {
             return;
         }
         if (expectedPose == null) {
-            toast("Prima premi POSA: servono le posizioni logiche da GETPOS.");
+            toast("Prima premi POSA, oppure ORARIO: servono le posizioni logiche da GETPOS.");
             return;
         }
         runTask("ANALIZZA", () -> {
+            // Running clock: the hands move on the minute, so a photo taken across that
+            // boundary shows one time while GETPOS reports another, and every correction
+            // would be wrong by the difference. Read the positions again and refuse the
+            // photo rather than measure it against the wrong reference.
+            if (liveMode && !confirmNothingMoved()) {
+                return;
+            }
             GrayImage gray = PhotoLoader.toGray(bm);
             CalibrationPipeline.Options opt = new CalibrationPipeline.Options();
             opt.detect.rOut = 0.38;
             opt.pitchRatio = 1.0;
-            opt.seen = lastSeen.clone();
+            // The memory of where each hand was last seen is worth nothing on a running
+            // clock: it is only valid until the minute turns, and it is the minute display
+            // we are photographing.
+            opt.seen = liveMode ? noneSeen() : lastSeen.clone();
             CalibrationPipeline.Result res = CalibrationPipeline.run(gray, taps, expectedPose, opt);
             lastResult = res;
             for (String line : res.log.toString().split("\n")) {
@@ -617,6 +677,29 @@ public class CalibrationActivity extends Activity {
         });
     }
 
+    /** True when the clock still shows what it showed when the photo was set up. */
+    private boolean confirmNothingMoved() throws Exception {
+        if (!session.ensure()) {
+            setStatus("Nessuna connessione: non posso controllare che l'ora non sia cambiata.");
+            return false;
+        }
+        double[] now = link.requestPositions(6000);
+        if (now == null) {
+            setStatus("Nessun GETPOS valido: non posso controllare che l'ora non sia cambiata.");
+            return false;
+        }
+        List<String> moved = HandGeometry.checkPose(now, expectedPose, 0.05);
+        if (!moved.isEmpty()) {
+            expectedPose = now;
+            photoStale = true;
+            runOnUiThread(this::updateButtons);
+            setStatus("E' scattato il minuto durante la foto (" + moved.size()
+                    + " lancette si sono mosse): premi ORARIO e rifai la foto.");
+            return false;
+        }
+        return true;
+    }
+
     // === list ===
 
     private void renderList() {
@@ -711,6 +794,7 @@ public class CalibrationActivity extends Activity {
             boolean hasPhoto = tapView.getBitmap() != null && !photoStale;
             boolean hasTaps = tapView.getTaps() != null;
             poseButton.setEnabled(!busy);
+            liveButton.setEnabled(!busy);
             photoButton.setEnabled(!busy);
             galleryButton.setEnabled(!busy);
             analyzeButton.setEnabled(hasPhoto && hasTaps && expectedPose != null && !busy);
@@ -742,6 +826,9 @@ public class CalibrationActivity extends Activity {
                         this::unlockAmbiguous);
             } else if (selected > 0 && !photoStale) {
                 primary("APPLICA " + selected + (selected == 1 ? " CORREZIONE" : " CORREZIONI"), this::applyCorrections);
+            } else if (liveMode) {
+                // Nothing to resume: the clock was never taken off the time it was showing.
+                primary("FINE", this::finish);
             } else {
                 primary("FINE  \u2014  RIPRENDI L'OROLOGIO", this::resumeClock);
             }
@@ -755,7 +842,9 @@ public class CalibrationActivity extends Activity {
 
     /** Clocks the photo could not resolve, which a second pose may rescue. */
     private int stuckClocks() {
-        if (lastResult == null || awaitingSecondPhoto || secondPoseTried) {
+        if (lastResult == null || awaitingSecondPhoto || secondPoseTried || liveMode) {
+            // In live mode the second pose is not on offer: it would drive the clock out of
+            // the time it is showing, which is the whole point of working this way.
             return 0;
         }
         // Anything the photo could not settle on its own: strokes that cannot be told
@@ -768,6 +857,13 @@ public class CalibrationActivity extends Activity {
             }
         }
         return clocks.size();
+    }
+
+    /** No memory of earlier readings: every hand judged against where it should be. */
+    private static double[] noneSeen() {
+        double[] seen = new double[HandGeometry.HAND_COUNT];
+        java.util.Arrays.fill(seen, Double.NaN);
+        return seen;
     }
 
     private void setStatus(String text) {
