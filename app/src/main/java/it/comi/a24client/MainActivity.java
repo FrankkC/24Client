@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
 
         finetuneButton = new Button(this);
         finetuneButton.setText("FINETUNE \u25B6");
+        shrinkToOneLine(finetuneButton);
         finetuneButton.setEnabled(false);
         finetuneButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -135,7 +136,8 @@ public class MainActivity extends Activity {
         screensRow.addView(finetuneButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         calibrationButton = new Button(this);
-        calibrationButton.setText("CALIBRAZIONE");
+        calibrationButton.setText(L.t("CALIBRAZIONE \u25B6", "CALIBRATION \u25B6"));
+        shrinkToOneLine(calibrationButton);
         calibrationButton.setEnabled(false);
         calibrationButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -147,7 +149,8 @@ public class MainActivity extends Activity {
         screensRow.addView(calibrationButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         animationButton = new Button(this);
-        animationButton.setText("ANIMAZIONI \u25B6");
+        animationButton.setText(L.t("ANIMAZIONI \u25B6", "ANIMATIONS \u25B6"));
+        shrinkToOneLine(animationButton);
         animationButton.setEnabled(false);
         animationButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -256,6 +259,16 @@ public class MainActivity extends Activity {
             }
             App.getInstance().setTcpClient(null);
         }
+    }
+
+    /**
+     * Three buttons share one row, so the longest label decides the size of all of them:
+     * at the default size CALIBRAZIONE wraps onto a second line and the row goes ragged.
+     */
+    private static void shrinkToOneLine(Button b) {
+        b.setTextSize(11);
+        b.setSingleLine(true);
+        b.setPadding(4, b.getPaddingTop(), 4, b.getPaddingBottom());
     }
 
     private Button makeCommandButton(String label, final String command) {
