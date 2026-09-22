@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
         screensRow.addView(finetuneButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         calibrationButton = new Button(this);
-        calibrationButton.setText("CALIBRAZIONE FOTO \u25B6");
+        calibrationButton.setText("CALIBRAZIONE");
         calibrationButton.setEnabled(false);
         calibrationButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -225,15 +225,36 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Clear the app-level listener: MainActivity handles output via publishProgress directly
-        App.getInstance().setMessageListener(null);
+        // The calibration screen reconnects on its own whenever the Master drops the client,
+        // which it does on every trip to the camera, and puts the new connection in the App.
+        // Without adopting it here this screen keeps a dead socket, goes on saying DISCONNECT
+        // and sends commands into nothing.
+        TcpClient live = App.getInstance().getTcpClient();
+        if (live != mTcpClient) {
+            mTcpClient = live;
+            // That connection was not made here, so its output only reaches the App listener.
+            App.getInstance().setMessageListener(this::appendOutput);
+        } else {
+            // Our own connection already logs directly; a listener would double every line.
+            App.getInstance().setMessageListener(null);
+        }
+        setConnectedStatus(live != null && live.isConnected() && !live.hasWriteError());
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        if (isFinishing() && mTcpClient != null) {
-            mTcpClient.stopClient();
+        if (isFinishing()) {
+            // Close whichever connection is actually live, not the one this screen opened:
+            // they differ once the calibration screen has had to reconnect.
+            TcpClient live = App.getInstance().getTcpClient();
+            if (live != null) {
+                live.stopClient();
+            }
+            if (mTcpClient != null && mTcpClient != live) {
+                mTcpClient.stopClient();
+            }
+            App.getInstance().setTcpClient(null);
         }
     }
 
