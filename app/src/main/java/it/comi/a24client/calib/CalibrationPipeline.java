@@ -3,6 +3,7 @@ package it.comi.a24client.calib;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import it.comi.a24client.L;
 
 /**
  * Photo -> hand angles. Rectify from the 4 corner taps, refine the corner hubs in the
@@ -60,7 +61,7 @@ public final class CalibrationPipeline {
                             Math.hypot(fresh[i][0] - corners[i][0], fresh[i][1] - corners[i][1]),
                             hr.note.isEmpty() ? "" : " " + hr.note));
                 }
-                res.log.append(String.format(Locale.US, "corner pass %d (pitch %.0f): %s\n", pass + 1, pitch, sb));
+                res.log.append(String.format(Locale.US, L.t("giro mirini %d (passo %.0f): %s%n", "marker pass %d (pitch %.0f): %s%n"), pass + 1, pitch, sb));
                 corners = fresh;
             }
         }
@@ -88,9 +89,9 @@ public final class CalibrationPipeline {
                 res.detections.add(det);
             }
         }
-        res.log.append(String.format(Locale.US, "canonical pitch %.0f px, max hub shift %.1f px\n", can.pitch, maxShift));
+        res.log.append(String.format(Locale.US, L.t("passo %.0f px, scarto massimo del mozzo %.1f px%n", "pitch %.0f px, worst hub shift %.1f px%n"), can.pitch, maxShift));
         res.results = Calibrator.evaluate(res.detections, expected, opt.seen, opt.calib);
-        res.log.append("summary: ").append(Calibrator.summary(res.results)).append('\n');
+        res.log.append(L.t("riepilogo: ", "summary: ")).append(Calibrator.summary(res.results)).append('\n');
         return res;
     }
 }

@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import it.comi.a24client.L;
 import it.comi.a24client.App;
 import it.comi.a24client.TcpClient;
 
@@ -51,7 +52,7 @@ public final class ClockSession {
         if (probe()) {
             return true;
         }
-        log.log("Connessione caduta, riconnetto...");
+        log.log(L.t("Connessione caduta, riconnetto...", "Connection dropped, reconnecting..."));
         return reconnect() && probe();
     }
 
@@ -99,11 +100,11 @@ public final class ClockSession {
         final String target = host;
         new Thread(() -> client.run(target, String.valueOf(TCP_PORT)), "clock-tcp").start();
         if (!latch.await(6, TimeUnit.SECONDS) || !connected[0]) {
-            log.log("Riconnessione a " + target + " fallita.");
+            log.log(L.t("Riconnessione a ", "Reconnection to ") + target + L.t(" fallita.", " failed."));
             return false;
         }
         App.getInstance().setTcpClient(client);
-        log.log("Riconnesso a " + target + ".");
+        log.log(L.t("Riconnesso a ", "Reconnected to ") + target + ".");
         Thread.sleep(CONNECT_SETTLE_MS);
         return true;
     }

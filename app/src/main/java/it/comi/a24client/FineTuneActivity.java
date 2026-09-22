@@ -45,7 +45,7 @@ public class FineTuneActivity extends Activity {
         titleRow.addView(title);
 
         Button closeButton = new Button(this);
-        closeButton.setText("✕ Chiudi");
+        closeButton.setText(L.t("✕ Chiudi", "✕ Close"));
         closeButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -94,7 +94,7 @@ public class FineTuneActivity extends Activity {
 
         // === Legend ===
         TextView legend = new TextView(this);
-        legend.setText("Rosso: Ore — Blu: Minuti — Tap per cambiare lancetta");
+        legend.setText(L.t("Rosso: Ore — Blu: Minuti — Tocca per cambiare lancetta", "Red: hours — Blue: minutes — Tap to switch hand"));
         legend.setTextSize(11);
         legend.setTextColor(Color.GRAY);
         root.addView(legend);
@@ -124,7 +124,7 @@ public class FineTuneActivity extends Activity {
 
         // === SET button ===
         Button setButton = new Button(this);
-        setButton.setText("SET");
+        setButton.setText(L.t("IMPOSTA", "SET"));
         setButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

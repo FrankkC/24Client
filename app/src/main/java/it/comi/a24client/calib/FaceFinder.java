@@ -2,6 +2,7 @@ package it.comi.a24client.calib;
 
 import java.util.ArrayList;
 import java.util.List;
+import it.comi.a24client.L;
 
 /**
  * Finds the face of the clock: the dark panel inside the wooden frame.
@@ -100,7 +101,7 @@ public final class FaceFinder {
         float dark = sorted[(int) (0.10 * (sorted.length - 1))];
         float bright = sorted[(int) (0.90 * (sorted.length - 1))];
         if (bright - dark < 0.10f) {
-            res.note = "poco contrasto fra quadrante e cornice";
+            res.note = L.t("poco contrasto fra quadrante e cornice", "too little contrast between panel and frame");
             return res;
         }
 
@@ -128,22 +129,24 @@ public final class FaceFinder {
                     && spilling.length >= 0.12 * w * h
                     && (region == null || region.length < spilling.length / 2);
             if (cutOff) {
-                why = firstReason(why, "la cornice di legno esce dalla foto: inquadrala tutta, con un po' di muro intorno");
+                why = firstReason(why, L.t("la cornice di legno esce dalla foto: inquadrala tutta, con un po' di muro intorno",
+                        "the wooden frame runs off the photo: get all of it in, with some wall around it"));
                 continue;
             }
             if (region == null) {
-                why = firstReason(why, "il quadrante tocca il bordo della foto: inquadra tutta la cornice");
+                why = firstReason(why, L.t("il quadrante tocca il bordo della foto: inquadra tutta la cornice",
+                        "the panel touches the edge of the photo: get the whole frame in"));
                 continue;
             }
             double areaFraction = region.length / (double) (w * h);
             if (areaFraction < 0.12) {
                 why = firstReason(why, String.format(java.util.Locale.US,
-                        "la zona scura e' solo il %.0f%% della foto", areaFraction * 100));
+                        L.t("la zona scura e' solo il %.0f%% della foto", "the dark region is only %.0f%% of the photo"), areaFraction * 100));
                 continue;
             }
             double[][] quad = quadFromEdges(region, w, h);
             if (quad == null) {
-                why = firstReason(why, "i bordi del quadrante non formano un rettangolo");
+                why = firstReason(why, L.t("i bordi del quadrante non formano un rettangolo", "the panel edges do not make a rectangle"));
                 continue;
             }
             // Too oblique to trust: past here the recess shadow merges into the panel, the
@@ -151,13 +154,15 @@ public final class FaceFinder {
             Homography toPhoto = Homography.solve(
                     new double[][]{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, quad);
             if (Math.abs(toPhoto.h[6]) > MAX_TILT_X || Math.abs(toPhoto.h[7]) > MAX_TILT_Y) {
-                why = firstReason(why, "foto troppo di sbieco: mettiti piu' davanti all'orologio");
+                why = firstReason(why, L.t("foto troppo di sbieco: mettiti piu' davanti all'orologio",
+                        "photo taken too far off to the side: stand more in front of the clock"));
                 continue;
             }
             double fill = region.length / Math.max(1.0, quadArea(quad));
             if (fill < 0.85) {
                 why = firstReason(why, String.format(java.util.Locale.US,
-                        "la zona scura sborda dal quadrante (riempie il %.0f%%)", fill * 100));
+                        L.t("la zona scura sborda dal quadrante (riempie il %.0f%%)",
+                        "the dark region spills out of the panel (it fills %.0f%%)"), fill * 100));
                 continue;
             }
             for (double[] c : quad) {
@@ -165,16 +170,17 @@ public final class FaceFinder {
                 c[1] *= step;
             }
             if (!AutoCorners.plausible(quad, full)) {
-                why = firstReason(why, "quadrilatero implausibile");
+                why = firstReason(why, L.t("quadrilatero implausibile", "implausible quadrilateral"));
                 continue;
             }
             res.corners = quad;
             res.areaFraction = areaFraction;
-            res.note = String.format(java.util.Locale.US, "quadrante trovato (%.0f%% della foto, riempie il %.0f%%)",
+            res.note = String.format(java.util.Locale.US, L.t("quadrante trovato (%.0f%% della foto, riempie il %.0f%%)",
+                    "panel found (%.0f%% of the photo, fills %.0f%%)"),
                     areaFraction * 100, fill * 100);
             return res;
         }
-        res.note = why.isEmpty() ? "nessuna zona scura" : why;
+        res.note = why.isEmpty() ? L.t("nessuna zona scura", "no dark region") : why;
         return res;
     }
 

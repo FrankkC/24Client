@@ -62,13 +62,13 @@ public class AnimationActivity extends Activity {
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         titleRow.addView(title);
         Button close = new Button(this);
-        close.setText("✕ Chiudi");
+        close.setText(L.t("✕ Chiudi", "✕ Close"));
         close.setOnClickListener(v -> finish());
         titleRow.addView(close);
 
         currentView = new TextView(this);
         currentView.setPadding(0, 8, 0, 8);
-        currentView.setText("Impostazione attuale: sconosciuta");
+        currentView.setText(L.t("Impostazione attuale: sconosciuta", "Current setting: unknown"));
         root.addView(currentView);
 
         root.addView(sectionLabel("Tipo di animazione"));
@@ -111,8 +111,11 @@ public class AnimationActivity extends Activity {
         TextView note = new TextView(this);
         note.setTextSize(11);
         note.setTextColor(Color.GRAY);
-        note.setText("Le impostazioni restano finche' l'orologio resta acceso: al riavvio "
-                + "tornano ai valori di fabbrica (Spazzata, ogni ora).");
+        note.setText(L.t(
+                "Le impostazioni restano finche' l'orologio resta acceso: al riavvio "
+                        + "tornano ai valori di fabbrica (Spazzata, ogni ora).",
+                "The settings last while the clock stays on: a restart puts them back to "
+                        + "the factory ones (Sweep, every hour)."));
         root.addView(note);
 
         logView = new TextView(this);
@@ -162,16 +165,16 @@ public class AnimationActivity extends Activity {
     private void readSettings() {
         runTask("LEGGI", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             AnimSettings settings = session.link.readAnimSettings();
             if (settings == null) {
-                setStatus("L'orologio non ha risposto.");
+                setStatus(L.t("L'orologio non ha risposto.", "The clock did not answer."));
                 return;
             }
             showSettings(settings);
-            setStatus("Impostazione letta dall'orologio.");
+            setStatus(L.t("Impostazione letta dall'orologio.", "Setting read from the clock."));
         });
     }
 
@@ -179,30 +182,30 @@ public class AnimationActivity extends Activity {
         int typeIndex = indexOf(typeGroup, 1000);
         int everyIndex = indexOf(everyGroup, 2000);
         if (typeIndex < 0 || everyIndex < 0) {
-            toast("Scegli il tipo e quando farla.");
+            toast(L.t("Scegli il tipo e quando farla.", "Choose the kind and when to run it."));
             return;
         }
         final int type = TYPES[typeIndex];
         final int every = EVERY[everyIndex];
         runTask("APPLICA", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             AnimSettings settings = session.link.writeAnimSettings(type, every);
             if (settings == null) {
-                setStatus("L'orologio ha rifiutato l'impostazione.");
+                setStatus(L.t("L'orologio ha rifiutato l'impostazione.", "The clock refused the setting."));
                 return;
             }
             showSettings(settings);
-            setStatus("Impostato: " + settings.describe() + ".");
+            setStatus(L.t("Impostato: ", "Set: ") + settings.describe() + ".");
         });
     }
 
     private void playNow() {
         runTask("PROVA", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             String reply = session.link.playAnimation();
@@ -214,7 +217,7 @@ public class AnimationActivity extends Activity {
 
     private void showSettings(AnimSettings settings) {
         runOnUiThread(() -> {
-            currentView.setText("Impostazione attuale: " + settings.describe());
+            currentView.setText(L.t("Impostazione attuale: ", "Current setting: ") + settings.describe());
             select(typeGroup, 1000, indexIn(TYPES, settings.type()));
             select(everyGroup, 2000, indexIn(EVERY, settings.every()));
         });

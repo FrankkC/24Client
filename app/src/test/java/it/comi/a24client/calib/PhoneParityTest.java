@@ -50,6 +50,6 @@ public class PhoneParityTest {
         for (String line : res.log.toString().split("\n")) {
             System.out.println("  " + line);
         }
-        System.out.println("  telefono: canonical pitch 230 px, max hub shift 3.7 px");
+        System.out.println("  telefono: passo 230 px, scarto massimo del mozzo 3.7 px");
     }
 }

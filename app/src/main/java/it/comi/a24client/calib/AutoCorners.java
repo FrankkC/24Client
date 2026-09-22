@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import it.comi.a24client.L;
 
 /**
  * Find the four corner hubs automatically, so the user does not have to place them.
@@ -56,13 +57,13 @@ public final class AutoCorners {
         boolean[] bright = threshold(g);
         List<double[]> blobs = labelBlobs(g.width, g.height, bright);   // {cx, cy, area}
         if (blobs.size() < MIN_CLOCKS) {
-            res.note = "trovate solo " + blobs.size() + " macchie chiare";
+            res.note = L.t("trovate solo ", "only ") + blobs.size() + L.t(" macchie chiare", " bright blobs");
             return res;
         }
         List<double[]> clocks = keepClockSized(blobs);
         res.clocksFound = clocks.size();
         if (clocks.size() < MIN_CLOCKS) {
-            res.note = "trovati " + clocks.size() + " orologi su 24";
+            res.note = L.t("trovati ", "found ") + clocks.size() + " orologi su 24";
             return res;
         }
 
@@ -73,7 +74,7 @@ public final class AutoCorners {
         try {
             h = Homography.solve(gridCorners, quad);
         } catch (IllegalArgumentException e) {
-            res.note = "angoli degeneri";
+            res.note = L.t("angoli degeneri", "degenerate corners");
             return res;
         }
 
@@ -101,12 +102,12 @@ public final class AutoCorners {
             points.add(new double[]{c[0], c[1]});
         }
         if (cells.size() < MIN_CLOCKS) {
-            res.note = "griglia riconosciuta solo su " + cells.size() + " orologi";
+            res.note = L.t("griglia riconosciuta solo su ", "grid recognised on only ") + cells.size() + L.t(" orologi", " clocks");
             return res;
         }
         Homography fit = fitHomography(cells, points);
         if (fit == null) {
-            res.note = "griglia non risolvibile";
+            res.note = L.t("griglia non risolvibile", "grid cannot be resolved");
             return res;
         }
 
@@ -124,7 +125,7 @@ public final class AutoCorners {
             return res;
         }
         res.corners = corners;
-        res.note = String.format(Locale.US, "%d orologi riconosciuti", cells.size());
+        res.note = String.format(Locale.US, L.t("%d orologi riconosciuti", "%d clocks recognised"), cells.size());
         return res;
     }
 

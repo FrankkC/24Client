@@ -108,12 +108,12 @@ public class CalibrationActivity extends Activity {
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         root.addView(titleRow);
         TextView title = new TextView(this);
-        title.setText("CALIBRAZIONE FOTO");
+        title.setText(L.t("CALIBRAZIONE FOTO", "PHOTO CALIBRATION"));
         title.setTextSize(18);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         titleRow.addView(title);
         Button close = new Button(this);
-        close.setText("✕ Chiudi");
+        close.setText(L.t("✕ Chiudi", "✕ Close"));
         close.setOnClickListener(v -> finish());
         titleRow.addView(close);
 
@@ -148,8 +148,11 @@ public class CalibrationActivity extends Activity {
 
         statusView = new TextView(this);
         statusView.setPadding(0, 8, 0, 4);
-        statusView.setText("Collega l'orologio, poi POSA per la calibrazione piena, "
-                + "oppure ORARIO per correggere l'ora che sta mostrando.");
+        statusView.setText(L.t(
+                "Collega l'orologio, poi POSA per la calibrazione piena, "
+                        + "oppure ORARIO per correggere l'ora che sta mostrando.",
+                "Connect the clock, then POSA for the full calibration, "
+                        + "or ORARIO to correct the time it is showing."));
         root.addView(statusView);
 
 
@@ -222,7 +225,7 @@ public class CalibrationActivity extends Activity {
     private void doPose() {
         runTask("POSA", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             secondPoseTried = false;
@@ -230,14 +233,14 @@ public class CalibrationActivity extends Activity {
             poseBNow = POSE_B;
             double[] applied = link.applyPose(POSE_A, POSE_B);
             if (applied == null) {
-                setStatus("Posa non applicata: l'orologio non risponde.");
+                setStatus(L.t("Posa non applicata: l'orologio non risponde.", "Pose not applied: the clock is not answering."));
                 return;
             }
-            setStatus("Posa inviata, attendo che le lancette si fermino...");
+            setStatus(L.t("Posa inviata, attendo che le lancette si fermino...", "Pose sent, waiting for the hands to settle..."));
             Thread.sleep(ClockLink.POSE_SETTLE_MS);
             double[] pos = link.requestPositions(6000);
             if (pos == null) {
-                setStatus("Nessun GETPOS valido: riprova la posa.");
+                setStatus(L.t("Nessun GETPOS valido: riprova la posa.", "No valid GETPOS: try the pose again."));
                 return;
             }
             expectedPose = pos;
@@ -247,7 +250,8 @@ public class CalibrationActivity extends Activity {
             if (!diff.isEmpty()) {
                 appendLog(diff.size() + " lancette diverse dal previsto: uso i valori GETPOS. " + diff.get(0));
             }
-            setStatus("Posa " + poseName + " confermata. Inquadra tutto il quadrante e scatta.");
+            setStatus(L.f("Posa %s confermata. Inquadra tutto il quadrante e scatta.",
+                    "Pose %s confirmed. Get the whole face in the frame and shoot.", poseName));
             runOnUiThread(this::takePhoto);
         });
     }
@@ -267,21 +271,25 @@ public class CalibrationActivity extends Activity {
     private void useDisplayedTime() {
         runTask("ORARIO", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             double[] pos = link.requestPositions(6000);
             if (pos == null) {
-                setStatus("Nessun GETPOS valido: riprova.");
+                setStatus(L.t("Nessun GETPOS valido: riprova.", "No valid GETPOS: try again."));
                 return;
             }
             expectedPose = pos;
             liveMode = true;
             secondPoseTried = false;
             poseBNow = POSE_B;
-            setStatus("Uso l'orario mostrato adesso, senza toccare l'orologio. "
-                    + "Le lancette sovrapposte si correggono insieme, quelle vicine ma non "
-                    + "sovrapposte restano fuori. Scatta subito: se cambia il minuto la foto non vale.");
+            setStatus(L.t(
+                    "Uso l'orario mostrato adesso, senza toccare l'orologio. "
+                            + "Le lancette sovrapposte si correggono insieme, quelle vicine ma non "
+                            + "sovrapposte restano fuori. Scatta subito: se cambia il minuto la foto non vale.",
+                    "Using the time on show, without touching the clock. Hands that sit on top of each "
+                            + "other are corrected together; hands close but not touching are left out. "
+                            + "Shoot now: if the minute turns, the photo is no good."));
             runOnUiThread(this::takePhoto);
         });
     }
@@ -299,14 +307,14 @@ public class CalibrationActivity extends Activity {
             startActivityForResult(intent, REQ_CAMERA);
         } catch (Exception e) {
             Log.e(TAG, "camera", e);
-            toast("Fotocamera non disponibile: " + e.getMessage());
+            toast(L.t("Fotocamera non disponibile: ", "Camera not available: ") + e.getMessage());
         }
     }
 
     private void pickPhoto() {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/*");
-        startActivityForResult(Intent.createChooser(intent, "Scegli una foto"), REQ_GALLERY);
+        startActivityForResult(Intent.createChooser(intent, L.t("Scegli una foto", "Pick a photo")), REQ_GALLERY);
     }
 
     @Override
@@ -332,7 +340,7 @@ public class CalibrationActivity extends Activity {
                     needsVerification = false;
                     gridSuspect = false;
                     renderList();
-                    setStatus("Cerco i mozzi d'angolo...");
+                    setStatus(L.t("Cerco i mozzi d'angolo...", "Looking for the corner hubs..."));
                 });
                 // The panel inside the wooden frame does not move, so it gives the grid
                 // whatever the hands are doing; the hands themselves are the fallback.
@@ -342,18 +350,19 @@ public class CalibrationActivity extends Activity {
                 runOnUiThread(() -> {
                     if (auto.ok()) {
                         tapView.setTaps(auto.corners);
-                        setStatus(auto.note + ", analizzo...");
+                        setStatus(auto.note + L.t(", analizzo...", ", analysing..."));
                         updateButtons();
                         analyze(true);
                     } else {
-                        setStatus("Non trovo il riferimento (" + auto.note
-                                + "): trascina i 4 mirini sugli orologi d'angolo, poi ANALIZZA.");
+                        setStatus(L.t("Non trovo il riferimento (", "No reference found (") + auto.note
+                                + L.t("): trascina i 4 mirini sugli orologi d'angolo, poi ANALIZZA.",
+                                "): drag the 4 markers onto the corner clocks, then ANALIZZA."));
                         updateButtons();
                     }
                 });
             } catch (Exception e) {
                 Log.e(TAG, "load", e);
-                runOnUiThread(() -> toast("Foto non leggibile: " + e.getMessage()));
+                runOnUiThread(() -> toast(L.t("Foto non leggibile: ", "Photo cannot be read: ") + e.getMessage()));
             }
         }).start();
     }
@@ -364,7 +373,8 @@ public class CalibrationActivity extends Activity {
             updateButtons();
             return;
         }
-        setStatus("Mirino " + tapView.activeName() + " spostato a mano. Premi ANALIZZA quando sei pronto.");
+        setStatus(L.f("Mirino %s spostato a mano. Premi ANALIZZA quando sei pronto.",
+                "Marker %s moved by hand. Press ANALIZZA when you are ready.", tapView.activeName()));
         updateButtons();
     }
 
@@ -391,11 +401,11 @@ public class CalibrationActivity extends Activity {
         double[][] taps = tapView.getTaps();
         Bitmap bm = tapView.getBitmap();
         if (taps == null || bm == null) {
-            toast("Servono la foto e i 4 mozzi d'angolo.");
+            toast(L.t("Servono la foto e i 4 mozzi d'angolo.", "The photo and the 4 corner hubs are both needed."));
             return;
         }
         if (expectedPose == null) {
-            toast("Prima premi POSA, oppure ORARIO: servono le posizioni logiche da GETPOS.");
+            toast(L.t("Prima premi POSA, oppure ORARIO: servono le posizioni logiche da GETPOS.", "Press POSA or ORARIO first: the logical positions from GETPOS are needed."));
             return;
         }
         runTask("ANALIZZA", () -> {
@@ -460,8 +470,11 @@ public class CalibrationActivity extends Activity {
                 renderList();
                 String message = Calibrator.summary(res.results);
                 if (suspect) {
-                    message = "Griglia poco affidabile: " + blindClocks + " orologi senza lancette trovate. "
-                            + "Sistema i 4 mirini sugli orologi d'angolo e premi ANALIZZA. " + message;
+                    message = L.f("Griglia poco affidabile: %d orologi senza lancette trovate. "
+                                    + "Sistema i 4 mirini sugli orologi d'angolo e premi ANALIZZA. ",
+                            "Grid looks wrong: %d clocks with no hands found. "
+                                    + "Put the 4 markers on the corner clocks and press ANALIZZA. ",
+                            blindClocks) + message;
                 }
                 if (swinging > 0) {
                     message += " - " + swinging + " lasciate come sono, oscillavano";
@@ -497,7 +510,8 @@ public class CalibrationActivity extends Activity {
                 r.selected = false;
                 r.command = null;
                 r.note = String.format(java.util.Locale.US,
-                        "oscilla fra %+.1f e %+.1f: la meccanica non fa passi cosi' piccoli, la lascio com'e'",
+                        L.t("oscilla fra %+.1f e %+.1f: la meccanica non fa passi cosi' piccoli, la lascio com'e'",
+                                "swinging between %+.1f and %+.1f: the mechanism cannot step that finely, leaving it alone"),
                         before, r.error);
                 count++;
             }
@@ -556,8 +570,9 @@ public class CalibrationActivity extends Activity {
                 // One stroke where there were two: B has landed on A. That is an answer, not
                 // a failure, and both hands are measured from where they now both are.
                 fresh = Calibrator.evaluateOverlapping(det, exp, cfg,
-                        "le due lancette sono finite una sull'altra: la B stava "
-                                + Math.round(moved) + " gradi dietro la A");
+                        L.f("le due lancette sono finite una sull'altra: la B stava %d gradi dietro la A",
+                                "the two hands ended up on top of each other: B was %d degrees behind A",
+                                Math.round(moved)));
             } else {
                 int handA = Disambiguator.handAIndex(before, now, moved);
                 if (handA < 0) {
@@ -585,19 +600,19 @@ public class CalibrationActivity extends Activity {
     private void unlockAmbiguous() {
         runTask("SBLOCCA", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             double[] applied = link.applyPose(POSE_A, POSE_B_ALT);
             if (applied == null) {
-                setStatus("Seconda posa non applicata.");
+                setStatus(L.t("Seconda posa non applicata.", "Second pose not applied."));
                 return;
             }
-            setStatus("Seconda posa inviata, attendo che le lancette si fermino...");
+            setStatus(L.t("Seconda posa inviata, attendo che le lancette si fermino...", "Second pose sent, waiting for the hands to settle..."));
             Thread.sleep(ClockLink.POSE_SETTLE_MS);
             double[] pos = link.requestPositions(6000);
             if (pos == null) {
-                setStatus("Nessun GETPOS valido dopo la seconda posa.");
+                setStatus(L.t("Nessun GETPOS valido dopo la seconda posa.", "No valid GETPOS after the second pose."));
                 return;
             }
             expectedPose = pos;
@@ -607,8 +622,10 @@ public class CalibrationActivity extends Activity {
             photoStale = true;
             corrections.clear();
             runOnUiThread(this::renderList);
-            setStatus("Seconda posa applicata: si e' mossa solo la lancetta B, di "
-                    + Math.round(POSE_B_ALT - POSE_B) + " gradi. Scatta la seconda foto.");
+            setStatus(L.f("Seconda posa applicata: si e' mossa solo la lancetta B, di %d gradi. "
+                            + "Scatta la seconda foto.",
+                    "Second pose applied: hand B alone has moved, by %d degrees. Take the second photo.",
+                    Math.round(POSE_B_ALT - POSE_B)));
             runOnUiThread(this::takePhoto);
         });
     }
@@ -623,19 +640,19 @@ public class CalibrationActivity extends Activity {
             }
         }
         if (todo.isEmpty()) {
-            toast("Nessuna correzione selezionata.");
+            toast(L.t("Nessuna correzione selezionata.", "No correction ticked."));
             return;
         }
         runTask("APPLICA", () -> {
             // Check the link before starting: taking the photo sends the app to the
             // background, and the Master often drops the telnet client meanwhile.
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio: non applico nulla.");
+                setStatus(L.t("Nessuna connessione con l'orologio: non applico nulla.", "No connection to the clock: nothing applied."));
                 return;
             }
             int done = 0;
             for (Calibrator.HandResult r : todo) {
-                setStatus(String.format(Locale.US, "Applico %d/%d: %s %+.2f deg",
+                setStatus(L.f("Applico %d/%d: %s %+.2f gradi", "Applying %d/%d: %s %+.2f deg",
                         done + 1, todo.size(), r.label(), r.delta));
                 boolean ok = link.applyCorrection(r.col, r.row, r.hand, r.delta);
                 errorBeforeCorrection[r.id()] = r.error;
@@ -648,16 +665,21 @@ public class CalibrationActivity extends Activity {
                     // reply was lost, and applying the same delta twice is worse than
                     // stopping. The photo is the only ground truth, so ask for a new one.
                     session.ensure();
-                    setStatus("Correzione " + r.label() + " senza conferma dopo " + done
-                            + " applicate. Rifai la foto e ANALIZZA prima di continuare.");
+                    setStatus(L.f("Correzione %s senza conferma dopo %d applicate. "
+                                    + "Rifai la foto e ANALIZZA prima di continuare.",
+                            "Correction %s went unconfirmed after %d applied. "
+                                    + "Take the photo again and ANALIZZA before going on.",
+                            r.label(), done));
                     corrections.clear();
                     runOnUiThread(this::renderList);
                     return;
                 }
                 done++;
             }
-            setStatus(done + (done == 1 ? " correzione applicata" : " correzioni applicate")
-                    + ". Verifica con una foto, oppure riprendi l'orologio.");
+            setStatus(L.f(done == 1 ? "%d correzione applicata. Verifica con una foto, oppure riprendi l'orologio."
+                            : "%d correzioni applicate. Verifica con una foto, oppure riprendi l'orologio.",
+                    done == 1 ? "%d correction applied. Check with a photo, or restart the clock."
+                            : "%d corrections applied. Check with a photo, or restart the clock.", done));
             corrections.clear();
             needsVerification = true;
             photoStale = true;
@@ -668,24 +690,24 @@ public class CalibrationActivity extends Activity {
     private void resumeClock() {
         runTask("RIPRENDI", () -> {
             if (!session.ensure()) {
-                setStatus("Nessuna connessione con l'orologio.");
+                setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
             setStatus(link.resumeClock()
-                    ? "Orologio ripartito con l'ora di rete."
-                    : "SETNTP non confermato: controlla la connessione.");
+                    ? L.t("Orologio ripartito con l'ora di rete.", "Clock restarted on network time.")
+                    : L.t("SETNTP non confermato: controlla la connessione.", "SETNTP not confirmed: check the connection."));
         });
     }
 
     /** True when the clock still shows what it showed when the photo was set up. */
     private boolean confirmNothingMoved() throws Exception {
         if (!session.ensure()) {
-            setStatus("Nessuna connessione: non posso controllare che l'ora non sia cambiata.");
+            setStatus(L.t("Nessuna connessione: non posso controllare che l'ora non sia cambiata.", "No connection: cannot check the time has not changed."));
             return false;
         }
         double[] now = link.requestPositions(6000);
         if (now == null) {
-            setStatus("Nessun GETPOS valido: non posso controllare che l'ora non sia cambiata.");
+            setStatus(L.t("Nessun GETPOS valido: non posso controllare che l'ora non sia cambiata.", "No valid GETPOS: cannot check the time has not changed."));
             return false;
         }
         List<String> moved = HandGeometry.checkPose(now, expectedPose, 0.05);
@@ -693,8 +715,10 @@ public class CalibrationActivity extends Activity {
             expectedPose = now;
             photoStale = true;
             runOnUiThread(this::updateButtons);
-            setStatus("E' scattato il minuto durante la foto (" + moved.size()
-                    + " lancette si sono mosse): premi ORARIO e rifai la foto.");
+            setStatus(L.f("E' scattato il minuto durante la foto (%d lancette si sono mosse): "
+                            + "premi ORARIO e rifai la foto.",
+                    "The minute turned while you were shooting (%d hands moved): press ORARIO and shoot again.",
+                    moved.size()));
             return false;
         }
         return true;
@@ -715,7 +739,8 @@ public class CalibrationActivity extends Activity {
             }
         }
         if (big > 0) {
-            listContainer.addView(header("Errori grandi, oltre 45 gradi: spuntali tu, non li applico da solo.",
+            listContainer.addView(header(L.t("Errori grandi, oltre 45 gradi: spuntali tu, non li applico da solo.",
+                    "Errors past 45 degrees: tick these yourself, they are not applied on their own."),
                     OverlayRenderer.statusColor(Calibrator.Status.CONFIRM)));
         }
         for (Calibrator.HandResult r : corrections) {
@@ -724,8 +749,9 @@ public class CalibrationActivity extends Activity {
             cb.setTextSize(13);
             boolean confirm = r.status == Calibrator.Status.CONFIRM;
             cb.setTextColor(OverlayRenderer.statusColor(r.status));
-            cb.setText(String.format(Locale.US, "%s   errore %+.1f\u00b0   \u2192  sposta %+.2f\u00b0%s",
-                    r.label(), r.error, r.delta, confirm ? "   (grande)" : ""));
+            cb.setText(L.f("%s   errore %+.1f\u00b0   \u2192  sposta %+.2f\u00b0%s",
+                    "%s   error %+.1f\u00b0   \u2192  move %+.2f\u00b0%s",
+                    r.label(), r.error, r.delta, confirm ? L.t("   (grande)", "   (large)") : ""));
             cb.setOnCheckedChangeListener((v, checked) -> {
                 r.selected = checked;
                 updateButtons();
@@ -734,19 +760,21 @@ public class CalibrationActivity extends Activity {
         }
         List<Calibrator.HandResult> stuck = Calibrator.unreadable(lastResult.results);
         if (!stuck.isEmpty()) {
-            listContainer.addView(header("Non misurabili in questa foto (" + stuck.size() / 2
-                    + " orologi): prova la seconda posa, o una foto piu' frontale.",
+            listContainer.addView(header(L.f(
+                    "Non misurabili in questa foto (%d orologi): prova la seconda posa, o una foto piu' frontale.",
+                    "Not measurable in this photo (%d clocks): try the second pose, or a squarer photo.",
+                    stuck.size() / 2),
                     OverlayRenderer.statusColor(Calibrator.Status.AMBIGUOUS)));
             for (Calibrator.HandResult r : stuck) {
                 TextView tv = new TextView(this);
                 tv.setTextSize(12);
                 tv.setTextColor(OverlayRenderer.statusColor(r.status));
-                tv.setText("   " + r.label() + " \u2014 " + (r.note.isEmpty() ? r.status.name().toLowerCase(Locale.US) : r.note));
+                tv.setText("   " + r.label() + " \u2014 " + (r.note.isEmpty() ? r.status.text() : r.note));
                 listContainer.addView(tv);
             }
         }
         if (corrections.isEmpty() && stuck.isEmpty()) {
-            listContainer.addView(header("Tutte le lancette sono a posto.",
+            listContainer.addView(header(L.t("Tutte le lancette sono a posto.", "Every hand is where it should be."),
                     OverlayRenderer.statusColor(Calibrator.Status.OK)));
         }
         updateButtons();
@@ -769,7 +797,7 @@ public class CalibrationActivity extends Activity {
 
     private void runTask(String name, Task task) {
         if (busy) {
-            toast("Attendi: " + name + " gia' in corso.");
+            toast(L.f("Attendi: %s gia' in corso.", "Wait: %s is already running.", name));
             return;
         }
         busy = true;
@@ -781,7 +809,7 @@ public class CalibrationActivity extends Activity {
                 Thread.currentThread().interrupt();
             } catch (Exception e) {
                 Log.e(TAG, name, e);
-                setStatus(name + " fallito: " + e);
+                setStatus(name + L.t(" fallito: ", " failed: ") + e);
             } finally {
                 busy = false;
                 runOnUiThread(this::updateButtons);
@@ -807,30 +835,35 @@ public class CalibrationActivity extends Activity {
             }
             primaryButton.setEnabled(!busy);
             applyButton.setEnabled(selected > 0 && !busy && !photoStale);
-            applyButton.setText(selected > 0 ? "APPLICA " + selected : "APPLICA");
+            applyButton.setText(selected > 0 ? L.t("APPLICA ", "APPLY ") + selected : L.t("APPLICA", "APPLY"));
             if (expectedPose == null) {
-                primary("1  METTI L'OROLOGIO IN POSA", this::doPose);
+                primary(L.t("1  METTI L'OROLOGIO IN POSA", "1  PUT THE CLOCK IN POSE"), this::doPose);
             } else if (needsVerification) {
-                primary("VERIFICA  \u2014  SCATTA UN'ALTRA FOTO", this::takePhoto);
+                primary(L.t("VERIFICA  \u2014  SCATTA UN'ALTRA FOTO", "CHECK  \u2014  TAKE ANOTHER PHOTO"), this::takePhoto);
             } else if (!hasPhoto) {
-                primary("2  SCATTA LA FOTO", this::takePhoto);
+                primary(L.t("2  SCATTA LA FOTO", "2  TAKE THE PHOTO"), this::takePhoto);
             } else if (gridSuspect) {
-                primary("SISTEMA I 4 MIRINI, POI ANALIZZA", () -> analyze(false));
+                primary(L.t("SISTEMA I 4 MIRINI, POI ANALIZZA", "PLACE THE 4 MARKERS, THEN ANALYSE"), () -> analyze(false));
             } else if (lastResult == null || !hasTaps) {
-                primary("3  ANALIZZA LA FOTO", this::analyze);
+                primary(L.t("3  ANALIZZA LA FOTO", "3  ANALYSE THE PHOTO"), this::analyze);
             } else if (stuckClocks() > 0) {
                 // Before applying anything: while a clock's two hands cannot be told apart,
                 // a correction on it may be computed from the wrong stroke.
                 int stuck = stuckClocks();
-                primary("SBLOCCA " + stuck + (stuck == 1 ? " OROLOGIO" : " OROLOGI") + "  (seconda posa + foto)",
+                primary(L.f(stuck == 1 ? "SBLOCCA %d OROLOGIO  (seconda posa + foto)"
+                                : "SBLOCCA %d OROLOGI  (seconda posa + foto)",
+                        stuck == 1 ? "UNSTICK %d CLOCK  (second pose + photo)"
+                                : "UNSTICK %d CLOCKS  (second pose + photo)", stuck),
                         this::unlockAmbiguous);
             } else if (selected > 0 && !photoStale) {
-                primary("APPLICA " + selected + (selected == 1 ? " CORREZIONE" : " CORREZIONI"), this::applyCorrections);
+                primary(L.f(selected == 1 ? "APPLICA %d CORREZIONE" : "APPLICA %d CORREZIONI",
+                        selected == 1 ? "APPLY %d CORRECTION" : "APPLY %d CORRECTIONS", selected),
+                        this::applyCorrections);
             } else if (liveMode) {
                 // Nothing to resume: the clock was never taken off the time it was showing.
-                primary("FINE", this::finish);
+                primary(L.t("FINE", "DONE"), this::finish);
             } else {
-                primary("FINE  \u2014  RIPRENDI L'OROLOGIO", this::resumeClock);
+                primary(L.t("FINE  \u2014  RIPRENDI L'OROLOGIO", "DONE  \u2014  RESTART THE CLOCK"), this::resumeClock);
             }
         });
     }

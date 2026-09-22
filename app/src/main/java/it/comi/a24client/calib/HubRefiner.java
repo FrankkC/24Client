@@ -2,6 +2,7 @@ package it.comi.a24client.calib;
 
 import java.util.ArrayList;
 import java.util.List;
+import it.comi.a24client.L;
 
 /**
  * Find the hub (axis) of a clock from a rough position. Port of tools/handcal/handcal/hubs.py.
@@ -39,7 +40,7 @@ public final class HubRefiner {
                 }
             }
             if (lines.isEmpty()) {
-                return new Result(cx, cy, "hub: no hand found, tap kept");
+                return new Result(cx, cy, L.t("mozzo: nessuna lancetta, tengo il mirino", "hub: no hand found, keeping the marker"));
             }
             double nx, ny;
             if (lines.size() == 2) {
@@ -61,7 +62,7 @@ public final class HubRefiner {
                 note = r[2] == 0 ? "" : BAR_NOTES[(int) r[2]];
             }
             if (Math.hypot(nx - x, ny - y) > 0.3 * pitch) {
-                return new Result(cx, cy, "hub: refinement moved too far, tap kept");
+                return new Result(cx, cy, L.t("mozzo: correzione troppo grande, tengo il mirino", "hub: correction too large, keeping the marker"));
             }
             x = nx;
             y = ny;
@@ -69,7 +70,7 @@ public final class HubRefiner {
         return new Result(x, y, note);
     }
 
-    private static final String[] BAR_NOTES = {"", "hub: bar not found", "hub: bar too short", "hub: no bar at the tap"};
+    private static final String[] BAR_NOTES = {"", L.t("mozzo: riga non trovata", "hub: bar not found"), L.t("mozzo: riga troppo corta", "hub: bar too short"), L.t("mozzo: nessuna riga dove hai messo il mirino", "hub: no bar where you put the marker")};
 
     static double[] intersect(double[] l1, double[] l2) {
         double x1 = l1[0], y1 = l1[1], u1x = l1[2], u1y = l1[3];

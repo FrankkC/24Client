@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         ipRow.addView(hostnameEditText);
 
         connectButton = new Button(this);
-        connectButton.setText("CONNECT");
+        connectButton.setText(L.t("COLLEGA", "CONNECT"));
         connectButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
 
         // === ROW 2: Quick Commands label ===
         TextView cmdLabel = new TextView(this);
-        cmdLabel.setText("Comandi:");
+        cmdLabel.setText(L.t("Comandi:", "Commands:"));
         cmdLabel.setPadding(0, 16, 0, 4);
         root.addView(cmdLabel);
 
@@ -164,13 +164,13 @@ public class MainActivity extends Activity {
         root.addView(sendRow);
 
         dataEditText = new EditText(this);
-        dataEditText.setHint("Comando...");
+        dataEditText.setHint(L.t("Comando...", "Command..."));
         dataEditText.setSingleLine(true);
         dataEditText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
         sendRow.addView(dataEditText);
 
         sendButton = new Button(this);
-        sendButton.setText("SEND");
+        sendButton.setText(L.t("INVIA", "SEND"));
         sendButton.setEnabled(false);
         sendButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -191,12 +191,12 @@ public class MainActivity extends Activity {
         root.addView(outputHeaderRow);
 
         TextView outputLabel = new TextView(this);
-        outputLabel.setText("Output:");
+        outputLabel.setText(L.t("Risposte:", "Replies:"));
         outputLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
         outputHeaderRow.addView(outputLabel);
 
         Button clearOutputButton = new Button(this);
-        clearOutputButton.setText("CLEAR");
+        clearOutputButton.setText(L.t("PULISCI", "CLEAR"));
         clearOutputButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -294,7 +294,7 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                connectButton.setText(connected ? "DISCONNECT" : "CONNECT");
+                connectButton.setText(connected ? L.t("SCOLLEGA", "DISCONNECT") : L.t("COLLEGA", "CONNECT"));
                 sendButton.setEnabled(connected);
                 finetuneButton.setEnabled(connected);
                 calibrationButton.setEnabled(connected);
@@ -317,36 +317,36 @@ public class MainActivity extends Activity {
 
             String cachedHost = loadCachedHost();
             if (!cachedHost.isEmpty() && !cachedHost.equalsIgnoreCase(userHost)) {
-                publishProgress("Provo IP cached: " + cachedHost);
+                publishProgress(L.t("Provo IP cached: ", "Trying cached IP: ") + cachedHost);
                 if (TcpClient.canConnect(cachedHost, tcpPort, PROBE_CONNECT_TIMEOUT_MS)) {
                     endpoint = cachedHost;
-                    publishProgress("Endpoint attivo da cache: " + endpoint);
+                    publishProgress(L.t("Endpoint attivo da cache: ", "Endpoint alive from cache: ") + endpoint);
                 }
             }
 
             if (endpoint == null && !userHost.isEmpty()) {
-                publishProgress("Provo host inserito: " + userHost);
+                publishProgress(L.t("Provo host inserito: ", "Trying the host you typed: ") + userHost);
                 if (TcpClient.canConnect(userHost, tcpPort, PROBE_CONNECT_TIMEOUT_MS)) {
                     endpoint = userHost;
-                    publishProgress("Endpoint attivo da input: " + endpoint);
+                    publishProgress(L.t("Endpoint attivo da input: ", "Endpoint alive from input: ") + endpoint);
                 }
             }
 
             if (endpoint == null) {
-                publishProgress("Discovery broadcast in corso...");
+                publishProgress(L.t("Discovery broadcast in corso...", "Broadcasting for the clock..."));
                 DiscoveryClient.DiscoveryResult result = DiscoveryClient.discover();
                 if (result != null && result.host != null && !result.host.isEmpty()) {
                     endpoint = result.host;
                     if (result.port > 0) {
                         resolvedPort = result.port;
                     }
-                    publishProgress("Endpoint trovato via probe: " + endpoint + ":" + result.port);
+                    publishProgress(L.t("Endpoint trovato via probe: ", "Endpoint found by probe: ") + endpoint + ":" + result.port);
                 }
             }
 
             if (endpoint == null) {
                 setConnectedStatus(false);
-                publishProgress("Nessun endpoint raggiungibile (cache/input/probe).");
+                publishProgress(L.t("Nessun endpoint raggiungibile (cache/input/probe).", "No endpoint reachable (cache, input or probe)."));
                 return null;
             }
 
@@ -366,13 +366,13 @@ public class MainActivity extends Activity {
                             saveCachedHost(resolvedEndpoint);
                             App.getInstance().setTcpClient(mTcpClient);
                             setConnectedStatus(true);
-                            publishProgress("Connesso a " + resolvedEndpoint + ":" + finalPort);
+                            publishProgress(L.t("Connesso a ", "Connected to ") + resolvedEndpoint + ":" + finalPort);
                         }
 
                         @Override
                         public void connectionFailed(String message) {
                             setConnectedStatus(false);
-                            publishProgress("Connessione fallita su " + resolvedEndpoint + ":" + finalPort);
+                            publishProgress(L.t("Connessione fallita su ", "Connection failed on ") + resolvedEndpoint + ":" + finalPort);
                         }
                     },
                     new TcpClient.OnMessageReceived() {

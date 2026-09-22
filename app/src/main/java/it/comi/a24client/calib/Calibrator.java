@@ -3,11 +3,50 @@ package it.comi.a24client.calib;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import it.comi.a24client.L;
 
 /** Match detected peaks to expected hands, compute errors, propose FINETUNEs. Port of calibrate.py. */
 public final class Calibrator {
 
-    public enum Status { OK, CORRECT, CONFIRM, AMBIGUOUS, MISSING, NODATA }
+    public enum Status {
+        OK, CORRECT, CONFIRM, AMBIGUOUS, MISSING, NODATA;
+
+        /** What this status is called on screen. */
+        public String text() {
+            switch (this) {
+                case OK:
+                    return L.t("a posto", "fine");
+                case CORRECT:
+                    return L.t("da correggere", "to correct");
+                case CONFIRM:
+                    return L.t("da confermare", "to confirm");
+                case AMBIGUOUS:
+                    return L.t("ambigua", "ambiguous");
+                case MISSING:
+                    return L.t("non trovata", "not found");
+                default:
+                    return L.t("illeggibile", "unreadable");
+            }
+        }
+
+        /** Plural, for counting them. */
+        public String plural() {
+            switch (this) {
+                case OK:
+                    return L.t("a posto", "fine");
+                case CORRECT:
+                    return L.t("da correggere", "to correct");
+                case CONFIRM:
+                    return L.t("da confermare", "to confirm");
+                case AMBIGUOUS:
+                    return L.t("ambigue", "ambiguous");
+                case MISSING:
+                    return L.t("non trovate", "not found");
+                default:
+                    return L.t("illeggibili", "unreadable");
+            }
+        }
+    }
 
     public static final class Config {
         public double tolDeg = 2.0;
@@ -146,23 +185,28 @@ public final class Calibrator {
         }
         List<HandDetector.Peak> peaks = det.peaks;
         if (peaks.isEmpty()) {
-            return both(det, exp, Status.MISSING, "no hand found");
+            return both(det, exp, Status.MISSING, L.t("nessuna lancetta trovata", "no hand found"));
         }
         if (Math.abs(HandGeometry.wrap(target[0] - target[1])) < 10.0) {
             if (peaks.size() == 1) {
                 double err = HandGeometry.wrap(peaks.get(0).angle - exp[0]);
                 Status st = statusFor(err, cfg);
-                String note = st == Status.OK ? "" : "hands expected overlapping: one bar seen, same error for both";
+                String note = st == Status.OK ? ""
+                        : L.t("lancette previste sovrapposte: vista una riga sola, stesso errore per entrambe",
+                                "hands expected on top of each other: one bar seen, same error for both");
                 List<HandResult> out = new ArrayList<>();
                 for (int h = 0; h < 2; h++) {
                     out.add(make(det, h, exp[h], peaks.get(0).angle, err, st, note, cfg));
                 }
                 return out;
             }
-            return both(det, exp, Status.AMBIGUOUS, "hands expected overlapping but " + peaks.size() + " bars seen");
+            return both(det, exp, Status.AMBIGUOUS,
+                    L.f("lancette previste sovrapposte ma ne vedo %d separate",
+                            "hands expected on top of each other but %d seen apart", peaks.size()));
         }
         if (peaks.size() < 2) {
-            return both(det, exp, Status.AMBIGUOUS, "only 1 hand found, expected 2 (hands overlapping? one hand off by 45+ deg)");
+            return both(det, exp, Status.AMBIGUOUS, L.t("trovata una lancetta sola invece di due: o sono sovrapposte, o una e' fuori di piu' di 45 gradi",
+                            "one hand found where there should be two: either they overlap, or one is more than 45 deg out"));
         }
         // Pair the two strongest strokes with the two hands as a whole rather than one at
         // a time: taking each stroke's nearest hand can send both to the same one, which
@@ -182,7 +226,7 @@ public final class Calibrator {
         }
         HandDetector.Peak forA = straight <= crossed ? p0 : p1;
         HandDetector.Peak forB = straight <= crossed ? p1 : p0;
-        String extra = peaks.size() > 2 ? "altri riflessi ignorati" : "";
+        String extra = peaks.size() > 2 ? L.t("altri riflessi ignorati", "other glints ignored") : "";
 
         List<HandResult> out = new ArrayList<>();
         boolean doubtful = false;
@@ -217,13 +261,13 @@ public final class Calibrator {
     public static List<HandResult> evaluateWithAssignment(HandDetector.ClockDetection det, double[] exp,
                                                           Config cfg, int handAIndex) {
         if (det.peaks.size() != 2 || handAIndex < 0 || handAIndex > 1) {
-            return both(det, exp, Status.AMBIGUOUS, "assegnazione non risolta");
+            return both(det, exp, Status.AMBIGUOUS, L.t("assegnazione non risolta", "identities not settled"));
         }
         List<HandResult> out = new ArrayList<>();
         for (int h = 0; h < 2; h++) {
             HandDetector.Peak p = det.peaks.get(h == 0 ? handAIndex : 1 - handAIndex);
             double err = HandGeometry.wrap(p.angle - exp[h]);
-            out.add(make(det, h, exp[h], p.angle, err, statusFor(err, cfg), "riconosciuta con la seconda posa", cfg, true));
+            out.add(make(det, h, exp[h], p.angle, err, statusFor(err, cfg), L.t("riconosciuta con la seconda posa", "told apart by the second pose"), cfg, true));
         }
         return out;
     }
@@ -236,7 +280,7 @@ public final class Calibrator {
     public static List<HandResult> evaluateOverlapping(HandDetector.ClockDetection det, double[] exp,
                                                        Config cfg, String note) {
         if (det.peaks.size() != 1) {
-            return both(det, exp, Status.AMBIGUOUS, "assegnazione non risolta");
+            return both(det, exp, Status.AMBIGUOUS, L.t("assegnazione non risolta", "identities not settled"));
         }
         double angle = det.peaks.get(0).angle;
         List<HandResult> out = new ArrayList<>();
@@ -287,7 +331,8 @@ public final class Calibrator {
         StringBuilder sb = new StringBuilder();
         for (Status s : Status.values()) {
             if (counts[s.ordinal()] > 0) {
-                sb.append(sb.length() > 0 ? ", " : "").append(s.name().toLowerCase(Locale.US)).append("=").append(counts[s.ordinal()]);
+                sb.append(sb.length() > 0 ? ", " : "")
+                        .append(counts[s.ordinal()]).append(" ").append(s.plural());
             }
         }
         return sb.toString();

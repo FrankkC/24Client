@@ -1,5 +1,7 @@
 package it.comi.a24client.calib;
 
+import it.comi.a24client.L;
+
 /**
  * Where the four corner hubs are in a photo, which is what every later step is built on.
  *
@@ -54,7 +56,7 @@ public final class CornerFinder {
         }
         res.corners = FaceFinder.hubCorners(panel.corners);
         res.source = Source.PANEL;
-        res.note = "centri dal quadrante";
+        res.note = L.t("centri dal quadrante", "centres from the panel");
         return res;
     }
 
@@ -73,13 +75,13 @@ public final class CornerFinder {
         if (fromPanel == null) {
             res.corners = fromHands;
             res.source = Source.HANDS;
-            res.note = "centri dalle lancette: " + panel.note;
+            res.note = L.t("centri dalle lancette: ", "centres from the hands: ") + panel.note;
             return res;
         }
         if (fromHands == null) {
             res.corners = fromPanel;
             res.source = Source.PANEL;
-            res.note = "centri dal quadrante";
+            res.note = L.t("centri dal quadrante", "centres from the panel");
             return res;
         }
 
@@ -91,7 +93,7 @@ public final class CornerFinder {
         if (res.disagreementPx < 0.08 * pitchOf(fromPanel)) {
             res.corners = fromPanel;
             res.source = Source.PANEL;
-            res.note = "centri dal quadrante, confermati dalle lancette";
+            res.note = L.t("centri dal quadrante, confermati dalle lancette", "centres from the panel, confirmed by the hands");
             return res;
         }
         int panelScore = readableClocks(photo, fromPanel, poseA, poseB);
@@ -100,8 +102,9 @@ public final class CornerFinder {
         res.corners = panelWins ? fromPanel : fromHands;
         res.source = panelWins ? Source.PANEL : Source.HANDS;
         res.note = String.format(java.util.Locale.US,
-                "centri %s (%d orologi contro %d, scarto %.0f px)",
-                panelWins ? "dal quadrante" : "dalle lancette",
+                L.t("centri %s (%d orologi contro %d, scarto %.0f px)",
+                "centres %s (%d clocks against %d, %.0f px apart)"),
+                panelWins ? L.t("dal quadrante", "from the panel") : L.t("dalle lancette", "from the hands"),
                 Math.max(panelScore, handsScore), Math.min(panelScore, handsScore), res.disagreementPx);
         return res;
     }

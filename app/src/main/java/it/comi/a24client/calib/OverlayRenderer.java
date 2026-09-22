@@ -75,7 +75,7 @@ public final class OverlayRenderer {
             Calibrator.Status worst = Calibrator.Status.OK;
             for (Calibrator.HandResult r : hands) {
                 sb.append(sb.length() > 0 ? "  " : "").append(HandGeometry.HAND_NAMES[r.hand]).append(": ");
-                sb.append(Double.isNaN(r.error) ? r.status.name().toLowerCase(Locale.US)
+                sb.append(Double.isNaN(r.error) ? r.status.text()
                         : String.format(Locale.US, "%+.1f", r.error));
                 if (severity(r.status) > severity(worst)) {
                     worst = r.status;
