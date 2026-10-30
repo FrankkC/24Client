@@ -132,6 +132,54 @@ public class HandIdentityTest {
         }
     }
 
+    /**
+     * Hands commanded to the same angle, as in half the cells of the digits, are left alone
+     * when their one stroke is out of place. The error is almost always one hand's, and the
+     * photo cannot say which: spreading it over both would move the hand that was right.
+     */
+    @Test
+    public void overlappingHandsOutOfPlaceAreLeftAlone() {
+        List<HandDetector.ClockDetection> dets = new ArrayList<>();
+        dets.add(clock(0, 0, 230.0));
+        double[] pose = new double[HandGeometry.HAND_COUNT];
+        pose[HandGeometry.handId(0, 0, 0)] = 225;
+        pose[HandGeometry.handId(0, 0, 1)] = 225;
+        List<Calibrator.HandResult> out = Calibrator.evaluate(dets, pose, noneSeen(), new Calibrator.Config());
+        assertEquals(2, out.size());
+        for (Calibrator.HandResult r : out) {
+            assertEquals(Calibrator.Status.OVERLAP, r.status);
+            org.junit.Assert.assertNull("nothing is sent for a hand that cannot be told from its twin", r.command);
+            org.junit.Assert.assertFalse(r.selected);
+        }
+        assertEquals(2, Calibrator.unreadable(out).size());
+        assertEquals(0, Calibrator.proposals(out).size());
+    }
+
+    @Test
+    public void overlappingHandsInPlaceAreFine() {
+        List<HandDetector.ClockDetection> dets = new ArrayList<>();
+        dets.add(clock(0, 0, 226.0));
+        double[] pose = new double[HandGeometry.HAND_COUNT];
+        pose[HandGeometry.handId(0, 0, 0)] = 225;
+        pose[HandGeometry.handId(0, 0, 1)] = 225;
+        List<Calibrator.HandResult> out = Calibrator.evaluate(dets, pose, noneSeen(), new Calibrator.Config());
+        assertEquals(Calibrator.Status.OK, out.get(0).status);
+        assertEquals(Calibrator.Status.OK, out.get(1).status);
+    }
+
+    @Test
+    public void overlappingHandsSeenApartAreLeftAlone() {
+        List<HandDetector.ClockDetection> dets = new ArrayList<>();
+        dets.add(clock(0, 0, 225.0, 250.0));
+        double[] pose = new double[HandGeometry.HAND_COUNT];
+        pose[HandGeometry.handId(0, 0, 0)] = 225;
+        pose[HandGeometry.handId(0, 0, 1)] = 225;
+        List<Calibrator.HandResult> out = Calibrator.evaluate(dets, pose, noneSeen(), new Calibrator.Config());
+        assertEquals(Calibrator.Status.OVERLAP, out.get(0).status);
+        assertEquals(Calibrator.Status.OVERLAP, out.get(1).status);
+        assertEquals(0, Calibrator.proposals(out).size());
+    }
+
     @Test
     public void overlappingIsOnlyClaimedForASingleStroke() {
         List<Calibrator.HandResult> out = Calibrator.evaluateOverlapping(

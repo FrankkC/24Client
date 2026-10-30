@@ -9,7 +9,7 @@ import it.comi.a24client.L;
 public final class Calibrator {
 
     public enum Status {
-        OK, CORRECT, CONFIRM, AMBIGUOUS, MISSING, NODATA;
+        OK, CORRECT, CONFIRM, AMBIGUOUS, OVERLAP, MISSING, NODATA;
 
         /** What this status is called on screen. */
         public String text() {
@@ -22,6 +22,8 @@ public final class Calibrator {
                     return L.t("da confermare", "to confirm");
                 case AMBIGUOUS:
                     return L.t("ambigua", "ambiguous");
+                case OVERLAP:
+                    return L.t("sovrapposta, lasciata ferma", "overlapping, left alone");
                 case MISSING:
                     return L.t("non trovata", "not found");
                 default:
@@ -40,6 +42,8 @@ public final class Calibrator {
                     return L.t("da confermare", "to confirm");
                 case AMBIGUOUS:
                     return L.t("ambigue", "ambiguous");
+                case OVERLAP:
+                    return L.t("sovrapposte, lasciate ferme", "overlapping, left alone");
                 case MISSING:
                     return L.t("non trovate", "not found");
                 default:
@@ -187,22 +191,32 @@ public final class Calibrator {
         if (peaks.isEmpty()) {
             return both(det, exp, Status.MISSING, L.t("nessuna lancetta trovata", "no hand found"));
         }
+        // Hands commanded to the same angle, which is how half the digits are drawn.
+        // One stroke in the right place says both are fine. One stroke out of place says
+        // nothing about which hand carries the error: the two merge into a single bar
+        // whether one is out or both are, and almost always it is one. Spreading the
+        // correction over both would move the hand that was right. So nothing is
+        // proposed, and the clock is listed as left alone rather than corrected.
         if (Math.abs(HandGeometry.wrap(target[0] - target[1])) < 10.0) {
             if (peaks.size() == 1) {
                 double err = HandGeometry.wrap(peaks.get(0).angle - exp[0]);
-                Status st = statusFor(err, cfg);
-                String note = st == Status.OK ? ""
-                        : L.t("lancette previste sovrapposte: vista una riga sola, stesso errore per entrambe",
-                                "hands expected on top of each other: one bar seen, same error for both");
-                List<HandResult> out = new ArrayList<>();
-                for (int h = 0; h < 2; h++) {
-                    out.add(make(det, h, exp[h], peaks.get(0).angle, err, st, note, cfg));
+                if (statusFor(err, cfg) == Status.OK) {
+                    List<HandResult> out = new ArrayList<>();
+                    for (int h = 0; h < 2; h++) {
+                        out.add(make(det, h, exp[h], peaks.get(0).angle, err, Status.OK, "", cfg));
+                    }
+                    return out;
                 }
-                return out;
+                return both(det, exp, Status.OVERLAP, String.format(Locale.US,
+                        L.t("lancette previste sovrapposte: una riga sola a %+.1f gradi, "
+                                        + "non si sa a quale delle due appartiene l'errore",
+                                "hands expected on top of each other: one bar %+.1f degrees out, "
+                                        + "no telling which hand carries the error"), err));
             }
-            return both(det, exp, Status.AMBIGUOUS,
-                    L.f("lancette previste sovrapposte ma ne vedo %d separate",
-                            "hands expected on top of each other but %d seen apart", peaks.size()));
+            return both(det, exp, Status.OVERLAP,
+                    L.f("lancette previste sovrapposte ma ne vedo %d separate: una e' fuori, non si sa quale",
+                            "hands expected on top of each other but %d seen apart: one is out, no telling which",
+                            peaks.size()));
         }
         if (peaks.size() < 2) {
             return both(det, exp, Status.AMBIGUOUS, L.t("trovata una lancetta sola invece di due: o sono sovrapposte, o una e' fuori di piu' di 45 gradi",
@@ -316,7 +330,8 @@ public final class Calibrator {
     public static List<HandResult> unreadable(List<HandResult> results) {
         List<HandResult> out = new ArrayList<>();
         for (HandResult r : results) {
-            if (r.status == Status.AMBIGUOUS || r.status == Status.MISSING || r.status == Status.NODATA) {
+            if (r.status == Status.AMBIGUOUS || r.status == Status.OVERLAP
+                    || r.status == Status.MISSING || r.status == Status.NODATA) {
                 out.add(r);
             }
         }

@@ -51,13 +51,24 @@ public class CalibrationActivity extends Activity {
     private static final String TAG = "Calibration";
     private static final int REQ_CAMERA = 1001;
     private static final int REQ_GALLERY = 1002;
-    private static final double POSE_A = 0.0;
-    private static final double POSE_B = 90.0;
     /**
-     * Second pose, offered only when a clock comes out ambiguous. Moving hand B alone
-     * tells the two hands apart: see {@link it.comi.a24client.calib.Disambiguator}.
+     * The pose: the digits 0808. The digits 0 and 8 are the only ones that never put a
+     * clock's two hands on top of each other, so every hand can be measured, and every
+     * hand sits at an angle it uses in service rather than at an arbitrary one.
      */
-    private static final double POSE_B_ALT = 120.0;
+    private static final String POSE_DIGITS = "0808";
+    /**
+     * Second pose, offered only when a clock comes out ambiguous. It cannot be made of
+     * digits: only 0 and 8 keep every clock's hands apart, and they differ in the middle
+     * row alone, so the best four digits leave 16 clocks of 24 unresolved. It cannot be
+     * (0, 180) either, because the middle row of a 0 is already there and would not move.
+     * SETCAL=0,225 does it: 0 and 225 are both angles the hands use in service (225 is
+     * where a blank cell parks them), every clock's two hands end 135 degrees apart, and
+     * from any cell of a 0 or an 8 the two hands move by amounts at least 45 degrees
+     * apart, which is what tells them apart: see {@link it.comi.a24client.calib.Disambiguator}.
+     */
+    private static final double SECOND_A = 0.0;
+    private static final double SECOND_B = 225.0;
 
     private ClockSession session;
     private ClockLink link;
@@ -69,10 +80,9 @@ public class CalibrationActivity extends Activity {
     private Button primaryButton, poseButton, liveButton, photoButton, galleryButton, analyzeButton, applyButton, resumeButton;
     private Uri cameraUri;
 
-    /** The B angle currently on the face: the second pose moves it. */
-    private double poseBNow = POSE_B;
-
     private double[] expectedPose;                 // from GETPOS after the pose command
+    /** The positions the second pose started from, so each hand's commanded shift is known. */
+    private double[] poseBeforeSecond;
     private CalibrationPipeline.Result lastResult;
     private final List<Calibrator.HandResult> corrections = new ArrayList<>();
     private final Map<Integer, double[]> peaksBeforeMove = new HashMap<>();
@@ -230,12 +240,12 @@ public class CalibrationActivity extends Activity {
             }
             secondPoseTried = false;
             liveMode = false;
-            poseBNow = POSE_B;
-            double[] applied = link.applyPose(POSE_A, POSE_B);
-            if (applied == null) {
+            String digits = link.applyNumberPose(POSE_DIGITS);
+            if (digits == null) {
                 setStatus(L.t("Posa non applicata: l'orologio non risponde.", "Pose not applied: the clock is not answering."));
                 return;
             }
+            double[] applied = HandGeometry.timePose(digits);
             setStatus(L.t("Posa inviata, attendo che le lancette si fermino...", "Pose sent, waiting for the hands to settle..."));
             Thread.sleep(ClockLink.POSE_SETTLE_MS);
             double[] pos = link.requestPositions(6000);
@@ -245,8 +255,8 @@ public class CalibrationActivity extends Activity {
             }
             expectedPose = pos;
             List<String> diff = HandGeometry.checkPose(pos, applied, 0.05);
-            boolean isCal = Math.abs(HandGeometry.wrap(applied[HandGeometry.handId(0, 0, 1)] - POSE_B)) < 0.01;
-            String poseName = isCal ? String.format(Locale.US, "A=%.0f B=%.0f", POSE_A, POSE_B) : "SETZERO";
+            String poseName = digits.equals(POSE_DIGITS) ? digits
+                    : L.f("%s (SETZERO: il firmware non conosce SETNUM)", "%s (SETZERO: the firmware does not know SETNUM)", digits);
             if (!diff.isEmpty()) {
                 appendLog(diff.size() + " lancette diverse dal previsto: uso i valori GETPOS. " + diff.get(0));
             }
@@ -282,14 +292,13 @@ public class CalibrationActivity extends Activity {
             expectedPose = pos;
             liveMode = true;
             secondPoseTried = false;
-            poseBNow = POSE_B;
             setStatus(L.t(
                     "Uso l'orario mostrato adesso, senza toccare l'orologio. "
-                            + "Le lancette sovrapposte si correggono insieme, quelle vicine ma non "
-                            + "sovrapposte restano fuori. Scatta subito: se cambia il minuto la foto non vale.",
+                            + "Le lancette sovrapposte restano ferme: l'errore potrebbe essere di una sola "
+                            + "e non si saprebbe quale. Scatta subito: se cambia il minuto la foto non vale.",
                     "Using the time on show, without touching the clock. Hands that sit on top of each "
-                            + "other are corrected together; hands close but not touching are left out. "
-                            + "Shoot now: if the minute turns, the photo is no good."));
+                            + "other are left alone: the error could be one hand's and there is no telling "
+                            + "which. Shoot now: if the minute turns, the photo is no good."));
             runOnUiThread(this::takePhoto);
         });
     }
@@ -346,7 +355,8 @@ public class CalibrationActivity extends Activity {
                 // whatever the hands are doing; the hands themselves are the fallback.
                 CornerFinder.Result auto = liveMode
                         ? CornerFinder.findFromPanel(PhotoLoader.toGray(bm))
-                        : CornerFinder.find(PhotoLoader.toGray(bm), POSE_A, poseBNow);
+                        : CornerFinder.find(PhotoLoader.toGray(bm),
+                                expectedPose != null ? expectedPose : HandGeometry.timePose(POSE_DIGITS));
                 runOnUiThread(() -> {
                     if (auto.ok()) {
                         tapView.setTaps(auto.corners);
@@ -441,10 +451,13 @@ public class CalibrationActivity extends Activity {
             corrections.clear();
             corrections.addAll(Calibrator.proposals(res.results));
             int ambiguous = 0;
+            int overlapping = 0;
             int blind = 0;
             for (Calibrator.HandResult r : res.results) {
                 if (r.status == Calibrator.Status.AMBIGUOUS || r.status == Calibrator.Status.MISSING) {
                     ambiguous++;
+                } else if (r.status == Calibrator.Status.OVERLAP) {
+                    overlapping++;
                 }
             }
             for (HandDetector.ClockDetection det : res.detections) {
@@ -459,6 +472,7 @@ public class CalibrationActivity extends Activity {
             // touch and merge, which throws it off.
             final boolean suspect = blind >= 4;
             final int flagged = ambiguous;
+            final int leftAlone = overlapping;
             final int settled = resolved;
             final int swinging = oscillating;
             runOnUiThread(() -> {
@@ -484,6 +498,10 @@ public class CalibrationActivity extends Activity {
                 }
                 if (flagged > 0) {
                     message += " - " + flagged / 2 + " orologi ancora ambigui";
+                }
+                if (leftAlone > 0) {
+                    message += L.f(" - %d orologi con le lancette sovrapposte lasciati fermi",
+                            " - %d clocks with overlapping hands left alone", leftAlone / 2);
                 }
                 setStatus(message);
                 updateButtons();
@@ -553,28 +571,31 @@ public class CalibrationActivity extends Activity {
     }
 
     /**
-     * Re-read this photo knowing that hand B, and only hand B, has moved since the previous
-     * one. Replaces the usual nearest-expected guess wherever the two readings agree on
-     * which stroke stood still. Returns how many hands it settled.
+     * Re-read this photo knowing how far each hand was commanded to move since the previous
+     * one, which differs between the two hands of every clock. Replaces the usual
+     * nearest-expected guess wherever the two readings agree on which stroke is which.
+     * Returns how many hands it settled.
      */
     private int applyDisambiguation(CalibrationPipeline.Result res, Calibrator.Config cfg) {
-        double moved = HandGeometry.wrap(POSE_B_ALT - POSE_B);
         int settled = 0;
         for (HandDetector.ClockDetection det : res.detections) {
             double[] before = peaksBeforeMove.get(clockKey(det.col, det.row));
             double[] now = anglesOf(det);
-            double[] exp = {expectedPose[HandGeometry.handId(det.col, det.row, 0)],
-                    expectedPose[HandGeometry.handId(det.col, det.row, 1)]};
+            int idA = HandGeometry.handId(det.col, det.row, 0);
+            int idB = HandGeometry.handId(det.col, det.row, 1);
+            double[] exp = {expectedPose[idA], expectedPose[idB]};
+            double shiftA = HandGeometry.wrap(expectedPose[idA] - poseBeforeSecond[idA]);
+            double shiftB = HandGeometry.wrap(expectedPose[idB] - poseBeforeSecond[idB]);
             List<Calibrator.HandResult> fresh;
-            if (Disambiguator.collapsedOntoA(before, now, moved)) {
-                // One stroke where there were two: B has landed on A. That is an answer, not
-                // a failure, and both hands are measured from where they now both are.
+            if (Disambiguator.collapsedOntoA(before, now, shiftA, shiftB)) {
+                // One stroke where there were two: the moves have put one hand on the
+                // other. That is an answer, not a failure: it names both earlier strokes,
+                // and both hands are measured from where they now both are.
                 fresh = Calibrator.evaluateOverlapping(det, exp, cfg,
-                        L.f("le due lancette sono finite una sull'altra: la B stava %d gradi dietro la A",
-                                "the two hands ended up on top of each other: B was %d degrees behind A",
-                                Math.round(moved)));
+                        L.t("le due lancette sono finite una sull'altra: le due mosse dicono quale e' quale",
+                                "the two hands ended up on top of each other: the two moves say which is which"));
             } else {
-                int handA = Disambiguator.handAIndex(before, now, moved);
+                int handA = Disambiguator.handAIndex(before, now, shiftA, shiftB);
                 if (handA < 0) {
                     continue;   // leave this clock as the pipeline read it, memory and all
                 }
@@ -594,8 +615,8 @@ public class CalibrationActivity extends Activity {
     }
 
     /**
-     * Move hand B of every clock, leaving hand A where it is, so that the next photo says
-     * which stroke is which. The clocks that could not be read stay unread until then.
+     * Move the two hands of every clock by different, known amounts, so that the next photo
+     * says which stroke is which. The clocks that could not be read stay unread until then.
      */
     private void unlockAmbiguous() {
         runTask("SBLOCCA", () -> {
@@ -603,7 +624,8 @@ public class CalibrationActivity extends Activity {
                 setStatus(L.t("Nessuna connessione con l'orologio.", "No connection to the clock."));
                 return;
             }
-            double[] applied = link.applyPose(POSE_A, POSE_B_ALT);
+            double[] from = expectedPose;
+            double[] applied = link.applyPose(SECOND_A, SECOND_B);
             if (applied == null) {
                 setStatus(L.t("Seconda posa non applicata.", "Second pose not applied."));
                 return;
@@ -615,17 +637,23 @@ public class CalibrationActivity extends Activity {
                 setStatus(L.t("Nessun GETPOS valido dopo la seconda posa.", "No valid GETPOS after the second pose."));
                 return;
             }
+            poseBeforeSecond = from;
             expectedPose = pos;
-            poseBNow = POSE_B_ALT;
+            // The memory of where each hand was seen travels with the hand.
+            for (int id = 0; id < HandGeometry.HAND_COUNT; id++) {
+                if (!Double.isNaN(lastSeen[id])) {
+                    lastSeen[id] = HandGeometry.norm360(lastSeen[id] + HandGeometry.wrap(pos[id] - from[id]));
+                }
+            }
             awaitingSecondPhoto = true;
             secondPoseTried = true;
             photoStale = true;
             corrections.clear();
             runOnUiThread(this::renderList);
-            setStatus(L.f("Seconda posa applicata: si e' mossa solo la lancetta B, di %d gradi. "
-                            + "Scatta la seconda foto.",
-                    "Second pose applied: hand B alone has moved, by %d degrees. Take the second photo.",
-                    Math.round(POSE_B_ALT - POSE_B)));
+            setStatus(L.t("Seconda posa applicata: le due lancette di ogni orologio si sono mosse di "
+                            + "quantita' diverse e note. Scatta la seconda foto.",
+                    "Second pose applied: the two hands of every clock have moved by different, "
+                            + "known amounts. Take the second photo."));
             runOnUiThread(this::takePhoto);
         });
     }
@@ -760,10 +788,18 @@ public class CalibrationActivity extends Activity {
         }
         List<Calibrator.HandResult> stuck = Calibrator.unreadable(lastResult.results);
         if (!stuck.isEmpty()) {
-            listContainer.addView(header(L.f(
-                    "Non misurabili in questa foto (%d orologi): prova la seconda posa, o una foto piu' frontale.",
-                    "Not measurable in this photo (%d clocks): try the second pose, or a squarer photo.",
-                    stuck.size() / 2),
+            // On a running clock the second pose is not on offer: what this photo could not
+            // settle gets settled by POSA, or by ORARIO again once the minute has moved
+            // the hands apart.
+            listContainer.addView(header(liveMode
+                    ? L.f("Lasciati fermi in questa foto (%d orologi): lancette sovrapposte o non "
+                                    + "distinguibili. Si correggono con POSA, o con ORARIO a un altro minuto.",
+                            "Left alone in this photo (%d clocks): hands overlapping or not told apart. "
+                                    + "POSA corrects them, or ORARIO again at another minute.",
+                            stuck.size() / 2)
+                    : L.f("Non misurabili in questa foto (%d orologi): prova la seconda posa, o una foto piu' frontale.",
+                            "Not measurable in this photo (%d clocks): try the second pose, or a squarer photo.",
+                            stuck.size() / 2),
                     OverlayRenderer.statusColor(Calibrator.Status.AMBIGUOUS)));
             for (Calibrator.HandResult r : stuck) {
                 TextView tv = new TextView(this);
@@ -885,7 +921,7 @@ public class CalibrationActivity extends Activity {
         java.util.Set<Integer> clocks = new java.util.HashSet<>();
         for (Calibrator.HandResult r : lastResult.results) {
             if (r.status == Calibrator.Status.AMBIGUOUS || r.status == Calibrator.Status.MISSING
-                    || r.status == Calibrator.Status.CONFIRM) {
+                    || r.status == Calibrator.Status.OVERLAP || r.status == Calibrator.Status.CONFIRM) {
                 clocks.add(r.row * HandGeometry.COLS + r.col);
             }
         }

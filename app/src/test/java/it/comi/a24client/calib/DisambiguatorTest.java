@@ -94,6 +94,39 @@ public class DisambiguatorTest {
         assertEquals(-1, Disambiguator.handAIndex(new double[]{0, 30}, new double[]{0, 30}, MOVED));
     }
 
+    /**
+     * A second pose can move both hands: a cell showing (180, 90) sent to SETCAL=45,180
+     * has A move by -135 and B by +90. Neither stays, but the shifts differ, and that is
+     * enough.
+     */
+    @Test
+    public void tellsTheHandsApartWhenBothMoveByDifferentAmounts() {
+        // (what the app uses from the digit pose: SETCAL=0,225, so from a (180, 90) cell
+        // A moves by 180 and B by 135; from a (0, 270) cell A stays and B moves by -45)
+        assertEquals(0, Disambiguator.handAIndex(new double[]{181, 92}, new double[]{1, 227}, 180, 135));
+        assertEquals(1, Disambiguator.handAIndex(new double[]{271, 2}, new double[]{226, 2}, 0, -45));
+        // A at 181 (error +1), B at 92 (error +2): after the move A at 46, B at 182
+        assertEquals(0, Disambiguator.handAIndex(new double[]{181, 92}, new double[]{46, 182}, -135, 90));
+        assertEquals(1, Disambiguator.handAIndex(new double[]{92, 181}, new double[]{182, 46}, -135, 90));
+        // A far out at 250: it still moves by -135, to 115
+        assertEquals(0, Disambiguator.handAIndex(new double[]{250, 92}, new double[]{115, 182}, -135, 90));
+        // the first photo showed one stroke, the move pulls them apart
+        assertEquals(1, Disambiguator.handAIndex(new double[]{181}, new double[]{271, 46}, -135, 90));
+    }
+
+    @Test
+    public void refusesWhenBothHandsWereMovedByTheSameAmount() {
+        assertEquals(-1, Disambiguator.handAIndex(new double[]{0, 90}, new double[]{90, 180}, 90, 90));
+        assertFalse(Disambiguator.collapsedOntoA(new double[]{0, 90}, new double[]{90}, 90, 90));
+    }
+
+    @Test
+    public void collapseIsRecognisedWithTwoShifts() {
+        // A at 181 goes to 46; B at 316 goes to 46 as well: one stroke, both named
+        assertTrue(Disambiguator.collapsedOntoA(new double[]{181, 316}, new double[]{46.3}, -135, 90));
+        assertFalse(Disambiguator.collapsedOntoA(new double[]{181, 92}, new double[]{46}, -135, 90));
+    }
+
     @Test
     public void forcedAssignmentProducesTheRightCorrections() {
         HandDetector.ClockDetection det = new HandDetector.ClockDetection();

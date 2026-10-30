@@ -95,6 +95,27 @@ public final class ClockLink {
     }
 
     /**
+     * Draw four digits and freeze the display there, with SETNUM=dddd. Falls back to
+     * SETZERO, which is SETNUM=0000 by another name, when the firmware does not know
+     * SETNUM. Returns the digits actually on the face, or null when neither worked.
+     */
+    public String applyNumberPose(String digits) throws InterruptedException {
+        send("SETNUM=" + digits);
+        String reply = awaitPrefix(4000, "OK SETNUM", "ERR SETNUM", "ERR UNKNOWN");
+        if (reply != null && reply.startsWith("OK SETNUM")) {
+            return digits;
+        }
+        log.log(reply == null ? "SETNUM: nessuna risposta, uso SETZERO"
+                : "SETNUM non disponibile (" + reply + "), uso SETZERO");
+        send("SETZERO");
+        reply = awaitPrefix(4000, "OK SETZERO", "ERR");
+        if (reply == null || !reply.startsWith("OK")) {
+            return null;
+        }
+        return "0000";
+    }
+
+    /**
      * Ask for the logical positions and wait for both POS lines. Call it at least
      * POSE_SETTLE_MS after a pose command, otherwise the values are the old ones.
      */

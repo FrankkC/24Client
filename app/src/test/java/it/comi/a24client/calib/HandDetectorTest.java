@@ -128,14 +128,18 @@ public class HandDetectorTest {
                 || out.get(1).command.startsWith("FINETUNE=2,1,1,-3."));
     }
 
+    /**
+     * One bar where two overlapping hands were expected, 10 degrees out: the error is
+     * almost always one hand's and the photo cannot say which, so neither is moved.
+     */
     @Test
-    public void overlappingExpectedHandsShareTheError() {
+    public void overlappingExpectedHandsOutOfPlaceAreLeftAlone() {
         HandDetector.ClockDetection det = HandDetector.detectClock(clock(new double[]{100}, 0, 0), 0, 0,
                 PITCH / 2.0, PITCH / 2.0, PITCH, cfg(), 6.0);
         List<Calibrator.HandResult> out = Calibrator.evaluateClock(det, new double[]{90, 90}, new Calibrator.Config());
-        assertEquals(Calibrator.Status.CORRECT, out.get(0).status);
-        assertEquals(Calibrator.Status.CORRECT, out.get(1).status);
-        assertEquals(out.get(0).error, out.get(1).error, 1e-9);
-        assertEquals(10.0, out.get(0).error, 0.5);
+        assertEquals(Calibrator.Status.OVERLAP, out.get(0).status);
+        assertEquals(Calibrator.Status.OVERLAP, out.get(1).status);
+        assertTrue(out.get(0).command == null && out.get(1).command == null);
+        assertTrue(out.get(0).note, out.get(0).note.contains("+10."));
     }
 }

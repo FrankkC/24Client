@@ -13,6 +13,12 @@ public class AutoCornersTest {
 
     /** Renders a 4x6 face of L-shaped clocks through a homography, as a photo would see it. */
     private static GrayImage renderFace(int w, int h, double[][] photoCorners, double jitterDeg, long seed) {
+        return renderFace(w, h, photoCorners, jitterDeg, seed, HandGeometry.uniformPose(POSE_A, POSE_B));
+    }
+
+    /** Same, with each hand drawn where `pose` (by hand id) puts it. */
+    private static GrayImage renderFace(int w, int h, double[][] photoCorners, double jitterDeg, long seed,
+                                        double[] pose) {
         java.util.Random rnd = new java.util.Random(seed);
         // The photoCorners frame the grid of hubs; the real face extends past them and sits
         // in a wooden frame, on a wall that can be brighter than the white hands.
@@ -37,7 +43,8 @@ public class AutoCornersTest {
         for (int row = 0; row < HandGeometry.ROWS; row++) {
             for (int col = 0; col < HandGeometry.COLS; col++) {
                 double cx = margin + col * pitch, cy = margin + row * pitch;
-                for (double base : new double[]{POSE_A, POSE_B}) {
+                for (int hand = 0; hand < HandGeometry.HANDS; hand++) {
+                    double base = pose[HandGeometry.handId(col, row, hand)];
                     double a = base + (rnd.nextDouble() * 2 - 1) * jitterDeg;
                     drawHand(face, cx, cy, a, 0.45 * pitch, 0.11 * pitch);
                 }
@@ -155,5 +162,22 @@ public class AutoCornersTest {
             empty.data[i] = 0.5f;
         }
         assertTrue(!AutoCorners.find(empty, POSE_A, POSE_B).ok());
+    }
+
+    /** Two arms at right angles pull the centroid out along their bisector. */
+    @Test
+    public void twoArmsOffsetAlongTheBisector() {
+        double[] d = AutoCorners.centroidOffset(0, 90);
+        assertTrue(Math.abs(d[0] + d[1]) < 1e-9);          // up and to the right, equally
+        double k = 0.45 * 0.45 / (2.0 * (2.0 * 0.45 - 0.11));
+        assertTrue(Math.abs(d[0] - k) < 1e-9);
+    }
+
+    /** Two hands on top of each other are one arm, with its centroid halfway along it. */
+    @Test
+    public void overlappingHandsAreOneArm() {
+        double[] d = AutoCorners.centroidOffset(225, 225);
+        assertTrue(Math.abs(Math.hypot(d[0], d[1]) - 0.45 / 2.0) < 1e-9);
+        assertTrue(d[0] < 0 && d[1] > 0);                   // down-left
     }
 }

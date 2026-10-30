@@ -28,6 +28,8 @@ public final class OverlayRenderer {
                 return Color.rgb(255, 60, 60);
             case AMBIGUOUS:
                 return Color.rgb(255, 80, 255);
+            case OVERLAP:
+                return Color.rgb(120, 170, 255);
             default:
                 return Color.LTGRAY;
         }
@@ -98,6 +100,7 @@ public final class OverlayRenderer {
             case CORRECT:
                 return 1;
             case NODATA:
+            case OVERLAP:
                 return 2;
             case MISSING:
                 return 3;

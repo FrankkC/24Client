@@ -8,12 +8,13 @@ package it.comi.a24client.calib;
  * firmware believes it to be, which breaks down once a hand is more than half the pose
  * separation away.
  *
- * The way out is mechanical. Going from pose (a, b) to pose (a, b') leaves hand A alone:
- * its target has not changed, the slave moves by the shortest path, and a distance of zero
- * is zero steps. Hand B moves by exactly b' - b. So in a second photo the stroke that
- * stayed where it was is A, and the one that moved is B, whatever the errors are. It also
- * rescues the clocks whose hands overlapped in the first pose, since the second pose pulls
- * them apart.
+ * The way out is mechanical. The slave moves each hand by exactly the difference between
+ * its old and new target, whatever the hand's error happens to be. So when the two hands
+ * of a clock are sent on moves of different sizes, the second photo names them: the stroke
+ * that shifted by A's amount is A, the one that shifted by B's amount is B. The simplest
+ * case is a move that leaves A alone (a distance of zero is zero steps) and moves B only.
+ * It also rescues the clocks whose hands overlapped in the first pose, since the second
+ * pose pulls them apart.
  */
 public final class Disambiguator {
 
@@ -31,14 +32,25 @@ public final class Disambiguator {
      * tell a clear story (nothing moved, everything moved, or both fit equally well).
      */
     public static int handAIndex(double[] before, double[] after, double movedByDeg) {
+        return handAIndex(before, after, 0.0, movedByDeg);
+    }
+
+    /**
+     * Same, when both hands were commanded to move: hand A by `shiftA` degrees and hand B
+     * by `shiftB`. The two shifts must differ, or the move says nothing.
+     */
+    public static int handAIndex(double[] before, double[] after, double shiftA, double shiftB) {
         if (before == null || after == null || after.length != 2 || before.length == 0) {
+            return -1;
+        }
+        if (Math.abs(HandGeometry.wrap(shiftA - shiftB)) < STILL_TOLERANCE_DEG) {
             return -1;
         }
         double best = Double.MAX_VALUE;
         double second = Double.MAX_VALUE;
         int bestIndex = -1;
         for (int i = 0; i < 2; i++) {
-            double score = pairingCost(before, after[i], after[1 - i], movedByDeg);
+            double score = pairingCost(before, after[i], after[1 - i], shiftA, shiftB);
             if (score < best) {
                 second = best;
                 best = score;
@@ -63,42 +75,55 @@ public final class Disambiguator {
      * at the one angle seen, so both can be measured from it.
      */
     public static boolean collapsedOntoA(double[] before, double[] after, double movedByDeg) {
+        return collapsedOntoA(before, after, 0.0, movedByDeg);
+    }
+
+    /** Same, with hand A commanded to move by `shiftA` and hand B by `shiftB`. */
+    public static boolean collapsedOntoA(double[] before, double[] after, double shiftA, double shiftB) {
         if (before == null || after == null || after.length != 1 || before.length != 2) {
+            return false;
+        }
+        if (Math.abs(HandGeometry.wrap(shiftA - shiftB)) < STILL_TOLERANCE_DEG) {
             return false;
         }
         double now = after[0];
         for (int j = 0; j < 2; j++) {
-            boolean stood = Math.abs(HandGeometry.wrap(now - before[j])) <= STILL_TOLERANCE_DEG;
-            boolean arrived = Math.abs(HandGeometry.wrap(now - (before[1 - j] + movedByDeg)))
-                    <= MOVED_TOLERANCE_DEG;
-            if (stood && arrived) {
+            boolean aArrived = Math.abs(HandGeometry.wrap(now - (before[j] + shiftA))) <= tolerance(shiftA);
+            boolean bArrived = Math.abs(HandGeometry.wrap(now - (before[1 - j] + shiftB))) <= tolerance(shiftB);
+            if (aArrived && bArrived) {
                 return true;
             }
         }
         return false;
     }
 
+    /** A hand that was not asked to move is held to the tighter tolerance. */
+    private static double tolerance(double shift) {
+        return Math.abs(HandGeometry.wrap(shift)) < 0.5 ? STILL_TOLERANCE_DEG : MOVED_TOLERANCE_DEG;
+    }
+
     /**
-     * Cost of the story "stayed came from one earlier stroke and moved came from another".
-     * The two must come from different strokes, unless only one was seen before, which is
-     * the case where the hands overlapped and the move has just pulled them apart.
+     * Cost of the story "asA came from one earlier stroke moved by shiftA, and asB from
+     * another moved by shiftB". The two must come from different strokes, unless only one
+     * was seen before, which is the case where the hands overlapped and the move has just
+     * pulled them apart.
      */
-    private static double pairingCost(double[] before, double stayed, double moved, double shift) {
+    private static double pairingCost(double[] before, double asA, double asB, double shiftA, double shiftB) {
         double best = Double.MAX_VALUE;
         for (int j = 0; j < before.length; j++) {
-            double stayCost = Math.abs(HandGeometry.wrap(stayed - before[j]));
-            if (stayCost > STILL_TOLERANCE_DEG) {
+            double aCost = Math.abs(HandGeometry.wrap(asA - (before[j] + shiftA)));
+            if (aCost > tolerance(shiftA)) {
                 continue;
             }
             for (int k = 0; k < before.length; k++) {
                 if (j == k && before.length > 1) {
                     continue;
                 }
-                double moveCost = Math.abs(HandGeometry.wrap(moved - (before[k] + shift)));
-                if (moveCost > MOVED_TOLERANCE_DEG) {
+                double bCost = Math.abs(HandGeometry.wrap(asB - (before[k] + shiftB)));
+                if (bCost > tolerance(shiftB)) {
                     continue;
                 }
-                best = Math.min(best, stayCost + moveCost);
+                best = Math.min(best, aCost + bCost);
             }
         }
         return best;

@@ -60,10 +60,16 @@ public final class CornerFinder {
         return res;
     }
 
+    /** Every clock with hand A at poseA and hand B at poseB (the SETCAL pose). */
     public static Result find(GrayImage photo, double poseA, double poseB) {
+        return find(photo, HandGeometry.uniformPose(poseA, poseB));
+    }
+
+    /** Both ways, for a face whose hands are where `expectedPose` says (by hand id). */
+    public static Result find(GrayImage photo, double[] expectedPose) {
         Result res = new Result();
         FaceFinder.Result panel = FaceFinder.find(photo);
-        AutoCorners.Result hands = AutoCorners.find(photo, poseA, poseB);
+        AutoCorners.Result hands = AutoCorners.find(photo, expectedPose);
 
         double[][] fromPanel = panel.ok() ? FaceFinder.hubCorners(panel.corners) : null;
         double[][] fromHands = hands.ok() ? hands.corners : null;
@@ -96,8 +102,8 @@ public final class CornerFinder {
             res.note = L.t("centri dal quadrante, confermati dalle lancette", "centres from the panel, confirmed by the hands");
             return res;
         }
-        int panelScore = readableClocks(photo, fromPanel, poseA, poseB);
-        int handsScore = readableClocks(photo, fromHands, poseA, poseB);
+        int panelScore = readableClocks(photo, fromPanel, expectedPose);
+        int handsScore = readableClocks(photo, fromHands, expectedPose);
         boolean panelWins = panelScore >= handsScore;
         res.corners = panelWins ? fromPanel : fromHands;
         res.source = panelWins ? Source.PANEL : Source.HANDS;
@@ -113,7 +119,7 @@ public final class CornerFinder {
      * How many clocks show their two hands with this geometry. Coarse on purpose: it only
      * has to rank two candidates, not measure anything.
      */
-    static int readableClocks(GrayImage photo, double[][] corners, double poseA, double poseB) {
+    static int readableClocks(GrayImage photo, double[][] corners, double[] expectedPose) {
         CalibrationPipeline.Options opt = new CalibrationPipeline.Options();
         opt.detect.rOut = 0.38;
         opt.detect.stepDeg = 2.0;
@@ -122,8 +128,7 @@ public final class CornerFinder {
         opt.maxPitch = 220;
         opt.refineCorners = false;
         try {
-            CalibrationPipeline.Result res = CalibrationPipeline.run(
-                    photo, corners, HandGeometry.uniformPose(poseA, poseB), opt);
+            CalibrationPipeline.Result res = CalibrationPipeline.run(photo, corners, expectedPose, opt);
             int n = 0;
             for (HandDetector.ClockDetection det : res.detections) {
                 if (det.peaks.size() >= 2) {

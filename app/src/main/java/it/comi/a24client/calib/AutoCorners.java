@@ -46,7 +46,21 @@ public final class AutoCorners {
     private AutoCorners() {
     }
 
+    /** Every clock with hand A at poseA and hand B at poseB (the SETCAL pose). */
     public static Result find(GrayImage full, double poseA, double poseB) {
+        return find(full, HandGeometry.uniformPose(poseA, poseB));
+    }
+
+    /**
+     * @param expectedPose where each hand (by id) is believed to be, so that each clock's
+     *                     blob centroid can be moved back onto its own hub. A digit pose
+     *                     gives every clock its own pair of angles. Tried on the real
+     *                     photos of 16:37 and on a synthetic 0808 face, this still fails
+     *                     before the fit: digits put hands of neighbouring clocks nose to
+     *                     nose, a tenth of a pitch apart, and their blobs merge. With a
+     *                     digit pose the panel is the grid to rely on; this is best effort.
+     */
+    public static Result find(GrayImage full, double[] expectedPose) {
         Result res = new Result();
         int step = 1;
         while (Math.max(full.width, full.height) / step > MAX_SIDE) {
@@ -98,7 +112,12 @@ public final class AutoCorners {
                 continue;
             }
             taken[id] = true;
-            cells.add(new double[]{col, row});
+            // The blob centroid sits `delta` away from the hub, in grid units, by how
+            // this clock's two hands lie: fit the centroid to the cell shifted by that,
+            // and the fit then maps a plain cell to its hub.
+            double[] delta = centroidOffset(expectedPose[HandGeometry.handId(col, row, 0)],
+                    expectedPose[HandGeometry.handId(col, row, 1)]);
+            cells.add(new double[]{col + delta[0], row + delta[1]});
             points.add(new double[]{c[0], c[1]});
         }
         if (cells.size() < MIN_CLOCKS) {
@@ -111,12 +130,9 @@ public final class AutoCorners {
             return res;
         }
 
-        // The fit maps a cell to that clock's blob centroid, which sits `delta` away from
-        // the hub in grid units. So the hub of cell c is fit(c - delta).
-        double[] delta = centroidOffset(poseA, poseB);
         double[][] corners = new double[4][];
         for (int i = 0; i < 4; i++) {
-            corners[i] = fit.map(gridCorners[i][0] - delta[0], gridCorners[i][1] - delta[1]);
+            corners[i] = fit.map(gridCorners[i][0], gridCorners[i][1]);
             corners[i][0] *= step;
             corners[i][1] *= step;
         }
@@ -134,10 +150,14 @@ public final class AutoCorners {
      * width w leaving the hub at angles a and b. Each arm contributes L*w of area with its
      * centroid at L/2 along its direction, and the two overlap over about w*w at the hub:
      * (L*w*L/2)*(ua+ub) / (2*L*w - w*w) = L^2/(2*(2L-w)) * (ua+ub).
+     * Two hands on top of each other are one arm, with its centroid at L/2.
      */
     static double[] centroidOffset(double a, double b) {
-        double k = HAND_LEN_GRID * HAND_LEN_GRID / (2.0 * (2.0 * HAND_LEN_GRID - HAND_WIDTH_GRID));
         double ax = Math.sin(Math.toRadians(a)), ay = -Math.cos(Math.toRadians(a));
+        if (Math.abs(HandGeometry.wrap(a - b)) < 10.0) {
+            return new double[]{HAND_LEN_GRID / 2.0 * ax, HAND_LEN_GRID / 2.0 * ay};
+        }
+        double k = HAND_LEN_GRID * HAND_LEN_GRID / (2.0 * (2.0 * HAND_LEN_GRID - HAND_WIDTH_GRID));
         double bx = Math.sin(Math.toRadians(b)), by = -Math.cos(Math.toRadians(b));
         return new double[]{k * (ax + bx), k * (ay + by)};
     }

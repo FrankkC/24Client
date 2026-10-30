@@ -22,6 +22,7 @@ public class ClockLinkTest {
         final List<String> sent = new ArrayList<>();
         ClockLink link;
         boolean knowsSetcal = true;
+        boolean knowsSetnum = true;
         boolean posAfterFinetune = true;
         double[] logical = HandGeometry.zeroPose();
         int animType = 1;
@@ -49,6 +50,15 @@ public class ClockLinkTest {
                 String[] ab = command.substring(7).split(",");
                 logical = HandGeometry.uniformPose(Double.parseDouble(ab[0]), Double.parseDouble(ab[1]));
                 link.onMessage("OK SETCAL");
+            } else if (command.startsWith("SETNUM=")) {
+                if (!knowsSetnum) {
+                    link.onMessage("ERR UNKNOWN " + command);
+                    return;
+                }
+                String digits = command.substring(7);
+                logical = HandGeometry.timePose(digits);
+                link.onMessage("LOG setDisplayTime: " + digits);
+                link.onMessage("OK SETNUM");
             } else if (command.equals("SETZERO")) {
                 logical = HandGeometry.zeroPose();
                 link.onMessage("LOG setDisplayTime: 0000");
@@ -113,6 +123,27 @@ public class ClockLinkTest {
         double[] readBack = link.requestPositions(2000);
         assertArrayEquals(pose, readBack, 1e-9);
         assertTrue(HandGeometry.checkPose(readBack, pose, 0.01).isEmpty());
+    }
+
+    @Test
+    public void setNumDrawsTheDigitsAsked() throws Exception {
+        FakeMaster master = new FakeMaster();
+        ClockLink link = linkFor(master);
+        assertEquals("0808", link.applyNumberPose("0808"));
+        assertEquals("SETNUM=0808", master.sent.get(0));
+        double[] readBack = link.requestPositions(2000);
+        assertArrayEquals(HandGeometry.timePose("0808"), readBack, 1e-9);
+    }
+
+    @Test
+    public void firmwareWithoutSetNumFallsBackToSetZero() throws Exception {
+        FakeMaster master = new FakeMaster();
+        master.knowsSetnum = false;
+        ClockLink link = linkFor(master);
+        assertEquals("0000", link.applyNumberPose("0808"));
+        assertEquals("SETNUM=0808", master.sent.get(0));
+        assertEquals("SETZERO", master.sent.get(1));
+        assertArrayEquals(HandGeometry.zeroPose(), link.requestPositions(2000), 1e-9);
     }
 
     @Test
