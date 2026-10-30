@@ -8,9 +8,22 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.Locale;
+
+/**
+ * Nudges one hand at a time with FINETUNE.
+ *
+ * Six arrows: the inner pair moves the selected hand by one degree, the middle pair by
+ * ten, the outer pair by forty-five. Right is clockwise, the way the hand would move from
+ * 12 o'clock towards 1, so a positive FINETUNE delta.
+ *
+ * A held-arrow mode that streamed small FINETUNEs (4 degrees every 120 ms) hung the
+ * Master on the real clock: each FINETUNE makes it broadcast a GETPOS and relay two
+ * long POS lines, and the ESP32 did not keep up. Don't bring it back without a
+ * firmware command that turns the hand until told to stop.
+ */
 public class FineTuneActivity extends Activity {
 
     private static final int GRID_ROWS = 6;
@@ -20,10 +33,12 @@ public class FineTuneActivity extends Activity {
     private int selectedRow = 0;
     private int selectedCol = 0;
     private int selectedHand = 0; // 0 = Hours, 1 = Minutes
-    private int selectedDegrees = 0;
+
+    /** Degrees sent to each hand since the screen opened, so the user can see the running total. */
+    private final float[][][] sentDegrees = new float[GRID_ROWS][GRID_COLS][2];
 
     private TextView selectionLabel;
-    private TextView sliderLabel;
+    private TextView totalLabel;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,44 +109,35 @@ public class FineTuneActivity extends Activity {
 
         // === Legend ===
         TextView legend = new TextView(this);
-        legend.setText(L.t("Rosso: Ore — Blu: Minuti — Tocca per cambiare lancetta", "Red: hours — Blue: minutes — Tap to switch hand"));
+        legend.setText(L.t("Rosso: Ore — Blu: Minuti — Tocca l'orologio per cambiare lancetta; quella selezionata e' evidenziata",
+                "Red: hours — Blue: minutes — Tap the clock to switch hand; the selected one is highlighted"));
         legend.setTextSize(11);
         legend.setTextColor(Color.GRAY);
         root.addView(legend);
 
-        // === Slider ===
-        sliderLabel = new TextView(this);
-        sliderLabel.setPadding(0, 8, 0, 0);
-        root.addView(sliderLabel);
+        // === Running total for the selected hand ===
+        totalLabel = new TextView(this);
+        totalLabel.setPadding(0, 8, 0, 0);
+        root.addView(totalLabel);
 
-        SeekBar seekBar = new SeekBar(this);
-        seekBar.setMax(180); // -90 to +90
-        seekBar.setProgress(90); // center = 0
-        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                selectedDegrees = progress - 90;
-                updateLabels();
-            }
+        // === Arrows: 45 / 10 / 1 | 1 / 10 / 45 ===
+        LinearLayout arrows = new LinearLayout(this);
+        arrows.setOrientation(LinearLayout.HORIZONTAL);
+        arrows.setWeightSum(6);
+        root.addView(arrows);
+        arrows.addView(stepArrow("◀ 45", -45));
+        arrows.addView(stepArrow("◀ 10", -10));
+        arrows.addView(stepArrow("◀ 1", -1));
+        arrows.addView(stepArrow("1 ▶", +1));
+        arrows.addView(stepArrow("10 ▶", +10));
+        arrows.addView(stepArrow("45 ▶", +45));
 
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        root.addView(seekBar);
-
-        // === SET button ===
-        Button setButton = new Button(this);
-        setButton.setText(L.t("IMPOSTA", "SET"));
-        setButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                sendFineTune();
-            }
-        });
-        root.addView(setButton);
+        TextView hint = new TextView(this);
+        hint.setText(L.t("Frecce interne: 1 grado. Intermedie: 10 gradi. Esterne: 45 gradi. Destra = senso orario.",
+                "Inner arrows: 1 degree. Middle: 10 degrees. Outer: 45 degrees. Right = clockwise."));
+        hint.setTextSize(11);
+        hint.setTextColor(Color.GRAY);
+        root.addView(hint);
 
         setContentView(root);
 
@@ -140,6 +146,25 @@ public class FineTuneActivity extends Activity {
 
         // Auto-request positions on open
         requestPositions();
+    }
+
+    private Button stepArrow(String label, final int degrees) {
+        Button b = arrowButton(label);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                sendFineTune(degrees);
+            }
+        });
+        return b;
+    }
+
+    private Button arrowButton(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        return b;
     }
 
     @Override
@@ -178,25 +203,31 @@ public class FineTuneActivity extends Activity {
                 if (cv == null) continue;
                 if (r == selectedRow && c == selectedCol) {
                     cv.setBackgroundColor(Color.CYAN);
+                    cv.setHighlightedHand(selectedHand);
                 } else {
                     cv.setBackgroundColor(Color.LTGRAY);
+                    cv.setHighlightedHand(-1);
                 }
             }
         }
     }
 
     private void updateLabels() {
-        String handName = (selectedHand == 0) ? "Ore" : "Minuti";
-        selectionLabel.setText(String.format("Selezionato: R%d C%d — Lancetta: %s", selectedRow, selectedCol, handName));
-        sliderLabel.setText(String.format("Regolazione: %+d°", selectedDegrees));
+        String handName = (selectedHand == 0) ? L.t("Ore", "Hours") : L.t("Minuti", "Minutes");
+        selectionLabel.setText(L.f("Selezionato: R%d C%d — Lancetta: %s", "Selected: R%d C%d — Hand: %s",
+                selectedRow, selectedCol, handName));
+        float total = sentDegrees[selectedRow][selectedCol][selectedHand];
+        totalLabel.setText(L.f("Spostamento inviato a questa lancetta: %+.0f°", "Sent to this hand so far: %+.0f°", total));
     }
 
-    private void sendFineTune() {
+    private void sendFineTune(int degrees) {
         TcpClient client = App.getInstance().getTcpClient();
         if (client != null) {
-            String cmd = String.format("FINETUNE=%d,%d,%d,%+.2f",
-                    selectedRow, selectedCol, selectedHand, (float) selectedDegrees);
+            String cmd = String.format(Locale.US, "FINETUNE=%d,%d,%d,%+.2f",
+                    selectedRow, selectedCol, selectedHand, (float) degrees);
             client.sendMessage(cmd);
+            sentDegrees[selectedRow][selectedCol][selectedHand] += degrees;
+            updateLabels();
         }
     }
 

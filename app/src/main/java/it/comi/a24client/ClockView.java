@@ -13,10 +13,13 @@ public class ClockView extends View {
 
     private float hand1Angle = 0;
     private float hand2Angle = 0;
+    /** 0 or 1 to draw that hand with a halo and dim the other; -1 for neither. */
+    private int highlightedHand = -1;
 
     private Paint paintCircle;
     private Paint paintHand1;
     private Paint paintHand2;
+    private Paint paintHalo;
 
     public ClockView(Context context) {
         super(context);
@@ -44,6 +47,12 @@ public class ClockView extends View {
         paintHand2.setColor(Color.BLUE); // Minutes?
         paintHand2.setStrokeWidth(8);
         paintHand2.setAntiAlias(true);
+
+        paintHalo = new Paint();
+        paintHalo.setColor(Color.YELLOW);
+        paintHalo.setStrokeWidth(18);
+        paintHalo.setStrokeCap(Paint.Cap.ROUND);
+        paintHalo.setAntiAlias(true);
     }
 
     public void setHand1Angle(float angle) {
@@ -54,6 +63,13 @@ public class ClockView extends View {
     public void setHand2Angle(float angle) {
         this.hand2Angle = angle;
         invalidate();
+    }
+
+    public void setHighlightedHand(int hand) {
+        if (this.highlightedHand != hand) {
+            this.highlightedHand = hand;
+            invalidate();
+        }
     }
 
     @Override
@@ -68,6 +84,15 @@ public class ClockView extends View {
 
         // Draw clock face
         canvas.drawCircle(cx, cy, radius, paintCircle);
+
+        // The hand being fine-tuned gets a yellow halo under it, the other one fades.
+        if (highlightedHand == 0) {
+            drawHand(canvas, cx, cy, radius * 0.8f, hand1Angle, paintHalo);
+        } else if (highlightedHand == 1) {
+            drawHand(canvas, cx, cy, radius * 0.8f, hand2Angle, paintHalo);
+        }
+        paintHand1.setAlpha(highlightedHand == 1 ? 90 : 255);
+        paintHand2.setAlpha(highlightedHand == 0 ? 90 : 255);
 
         // Save layer to composite hands with blending
         int sc = canvas.saveLayer(0, 0, width, height, null);
